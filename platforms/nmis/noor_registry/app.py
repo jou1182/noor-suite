@@ -134,6 +134,7 @@ def create_app(config=None) -> Flask:
         views_build,
         views_import,
         views_manual,
+        views_radar,
         views_review,
         views_shell,
         views_tenders,
@@ -141,7 +142,7 @@ def create_app(config=None) -> Flask:
 
     # 003: build (W3) and review (W4) links from the tender page.
     for module in (views_tenders, views_import, views_approval, views_manual, views_shell,
-                   views_build, views_review, views_analysis):
+                   views_build, views_review, views_analysis, views_radar):
         app.register_blueprint(module.bp)
 
     return app

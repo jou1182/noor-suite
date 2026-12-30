@@ -21,6 +21,8 @@
         <ul>
           <li><a href="{{ url_for('home') }}">البيت</a></li>
           {% if current_user %}
+          <li><a href="{{ url_for('radar.radar_list') }}">الرادار</a></li>
+          <li><a href="{{ url_for('tenders.list_tenders') }}">المنافسات</a></li>
           <li>
             <span class="visually-hidden">الحساب الحالي:</span>
             <span>{{ current_user.display_name }}</span>

@@ -29,6 +29,10 @@ def thread_env(nmis_app, tmp_path, monkeypatch):
     import os
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(guard), os.environ.get("PYTHONPATH", "")]))
     shutil.copy(SAMPLE / "tender-candidate.json", nmis_app.config.exchange_dir / "cand.json")
+    import sys
+    sys.path.insert(0, str(ROOT / "platforms" / "radar"))
+    from radar_bridge.synthetic import create
+    monkeypatch.setenv("NOOR_RADAR_DB", str(create(tmp_path / "radar.sqlite")))
     write_rfp(Path(nmis_app.config.exchange_dir))
     conn = open_db(nmis_app.config.data_dir)
     with conn:
@@ -113,3 +117,14 @@ def test_review_rfp_name_cannot_escape_exchange(thread_env, client_for):
     post(pm, f"/tenders/{tender_id}/build", project_type="water_network", activity_codes="001")
     for name in ("../rfp.docx", "/etc/passwd", "rfp.json"):
         assert post(pm, f"/tenders/{tender_id}/review", rfp_name=name).status_code == 409
+
+
+def test_radar_page_sends_candidate_to_import(thread_env, client_for):
+    pm = client_for("pm")
+    page = pm.get("/radar").get_data(as_text=True)
+    assert "SYN-NOOR-0003" in page and "أرسل إلى NMIS" in page
+    assert post(pm, "/radar/SYN-NOOR-0003/send").status_code == 302
+    assert (Path(thread_env.config.exchange_dir) / "radar-SYN-NOOR-0003.json").is_file()
+    response = post(pm, "/import", filename="radar-SYN-NOOR-0003.json")
+    assert response.status_code == 302 and "/tenders/NT-" in response.location
+    assert post(pm, "/radar/..%2Fx/send").status_code in (404, 409)

@@ -9,6 +9,7 @@ from flask import Blueprint, render_template
 from .authz import AuthzError, authorize
 from .registry import ACCEPT_REQUIRED_FIELDS
 from .security import login_required
+from .thread_tools import PROJECT_TYPES  # noqa: E402
 from .views_approval import GAP_STATE_AR  # noqa: E402
 from .views_common import (
     DECISION_LABELS,
@@ -102,5 +103,9 @@ def tender_page(tender_id):
             "SELECT * FROM change_log WHERE tender_id = ? ORDER BY id", (tender_id,)).fetchall(),
         "decision_labels": DECISION_LABELS,
         "gap_state_ar": GAP_STATE_AR,
+        "can_build": row["status"] == "accepted" and _allowed(conn, tender_id, "request_build"),
+        "can_review": row["status"] == "accepted" and _allowed(conn, tender_id, "run_review"),
+        "project_types": PROJECT_TYPES,
+        "activity_codes_text": ",".join(json.loads(row["activity_codes"] or "[]")),
     }
     return render_template("tenders/page.html", **context)

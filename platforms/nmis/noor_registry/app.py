@@ -128,9 +128,19 @@ def create_app(config=None) -> Flask:
         return shell_home()
 
     # Story 1: registry, import, decisions, manual entry (T043-T046).
-    from . import views_approval, views_import, views_manual, views_shell, views_tenders
+    from . import (
+        views_approval,
+        views_build,
+        views_import,
+        views_manual,
+        views_review,
+        views_shell,
+        views_tenders,
+    )
 
-    for module in (views_tenders, views_import, views_approval, views_manual, views_shell):
+    # 003: build (W3) and review (W4) links from the tender page.
+    for module in (views_tenders, views_import, views_approval, views_manual, views_shell,
+                   views_build, views_review):
         app.register_blueprint(module.bp)
 
     return app

@@ -156,6 +156,18 @@ endblock %} {% block content %}
     {% else %}
     <p>لا إصدارات بعد.</p>
     {% endif %}
+    {% if can_build %}
+    <form method="post" action="{{ url_for('build.build', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <label for="project-type">نوع المشروع</label>
+      <select id="project-type" name="project_type">
+        {% for t in project_types %}<option value="{{ t }}" {% if t == tender.project_type %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+      <label for="activity-codes">أكواد الأنشطة (مثال: 001,002)</label>
+      <input id="activity-codes" name="activity_codes" dir="ltr" value="{{ activity_codes_text }}" />
+      <button type="submit">ابنِ العرض الفني (ATPAS)</button>
+    </form>
+    {% endif %}
   </section>
 
   <section aria-labelledby="reports-h">
@@ -168,6 +180,14 @@ endblock %} {% block content %}
     </ul>
     {% else %}
     <p>لا تقارير بعد.</p>
+    {% endif %}
+    {% if can_review and versions %}
+    <form method="post" action="{{ url_for('review.run_review', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <label for="rfp-name">اسم ملف الكراسة في مجلد التبادل (.docx)</label>
+      <input id="rfp-name" name="rfp_name" dir="ltr" />
+      <button type="submit">راجع آخر إصدار (JoUReady)</button>
+    </form>
     {% endif %}
   </section>
 

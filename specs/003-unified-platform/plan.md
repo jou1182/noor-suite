@@ -32,3 +32,4 @@ Python 3.11+ (Flask للبيت، FastAPI لـ JoUReady)، Node 22+ (الرادا
 | 2026-12-30 | `pytest platforms/nmis/tests` بعد إصلاح الترتيب وشريحة البيت | 345 نجح، 2 متخطى |
 | 2026-12-30 | `pytest packages/noor_runtime` بعد المشغّل | 19 نجح |
 | 2026-12-30 | `pytest platforms/nmis/tests/test_contract_producers.py` | 23 نجح |
+| 2026-12-30 | `pytest platforms/nmis/tests/test_gap_flow.py test_routes_authz.py test_tender_approval.py` | 33 نجح |

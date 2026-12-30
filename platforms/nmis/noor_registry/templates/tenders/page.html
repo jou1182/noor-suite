@@ -176,7 +176,28 @@ endblock %} {% block content %}
     {% if gaps %}
     <ul>
       {% for g in gaps %}
-      <li>{{ g.summary }} — {{ g.state }}</li>
+      <li>
+        {{ g.criterion_id }}: {{ g.summary }} — {{ gap_state_ar.get(g.state, g.state) }}
+        {% if g.state == 'pending' %}
+        <form method="post" action="{{ url_for('approval.gap_finding', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <label for="gap-finding-{{ g.finding_key[:12] }}">قرار الحكم</label>
+          <select id="gap-finding-{{ g.finding_key[:12] }}" name="decision">
+            <option value="approved">اعتماد الحكم</option>
+            <option value="approved_with_reservation">اعتماد مع تحفظ</option>
+            <option value="rejected">رفض</option>
+          </select>
+          <input type="text" name="reservations" aria-label="التحفظات" />
+          <button type="submit">سجّل قرار الحكم</button>
+        </form>
+        {% elif g.state == 'finding_approved' %}
+        <form method="post" action="{{ url_for('approval.gap_task', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="decision" value="approved" />
+          <button type="submit">أنشئ مهمة من الثغرة</button>
+        </form>
+        {% elif g.task_id %}<span>المهمة: {{ g.task_id }}</span>{% endif %}
+      </li>
       {% endfor %}
     </ul>
     {% else %}

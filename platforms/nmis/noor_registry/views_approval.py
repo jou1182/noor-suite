@@ -172,3 +172,103 @@ def complete_field(tender_id):
         return conflict(exc)
     flash(f"اكتمل الحقل في المنافسة {tender_id}، وسُجّل من أكمله.")
     return redirect(url_for("tenders.tender_page", tender_id=tender_id))
+
+
+# --- 001 T088 / 003 FR-304: a JoUReady gap becomes a task only after two recorded decisions ---
+
+GAP_FINDING_DECISIONS = frozenset({"approved", "approved_with_reservation", "rejected"})
+GAP_STATE_AR = {"pending": "مقترحة", "finding_approved": "الحكم معتمد", "task_created": "صارت مهمة",
+                "rejected": "مرفوضة"}
+
+
+def _gap_row(conn, tender_id: str, report_id: str, finding_key: str):
+    row = conn.execute(
+        "SELECT * FROM gap_proposals WHERE tender_id = ? AND report_id = ? AND finding_key = ?",
+        (tender_id, report_id, finding_key)).fetchone()
+    if row is None:
+        raise RegistryError("gap_not_found")
+    return row
+
+
+def approve_gap_finding(conn, actor, tender_id: str, report_id: str, finding_key: str,
+                        decision: str, reservations: str | None = None) -> str:
+    """First decision (review_approver): ``pending`` ⇒ ``finding_approved`` or ``rejected``."""
+    if decision not in GAP_FINDING_DECISIONS:
+        raise RegistryError("bad_decision")
+    role = authorize(conn, actor, tender_id, "approve_finding")
+    gap = _gap_row(conn, tender_id, report_id, finding_key)
+    if gap["state"] != "pending":
+        raise RegistryError("gap_not_pending")
+    approval_id = record_approval(conn, actor=actor, subject_type="finding",
+                                  subject_id=f"{report_id}:{finding_key}", decision=decision,
+                                  acting_role=role, tender_id=tender_id, reservations=reservations)
+    new_state = "rejected" if decision == "rejected" else "finding_approved"
+    conn.execute("UPDATE gap_proposals SET state = ? WHERE report_id = ? AND finding_key = ?",
+                 (new_state, report_id, finding_key))
+    conn.execute("UPDATE findings SET approval_state = ? WHERE report_id = ? AND finding_key = ?",
+                 (decision, report_id, finding_key))
+    return approval_id
+
+
+def create_gap_task(conn, actor, tender_id: str, report_id: str, finding_key: str,
+                    decision: str = "approved", reservations: str | None = None) -> str | None:
+    """Second decision (approver): ``finding_approved`` ⇒ ``task_created``.
+
+    The task carries the finding key (``origin = gap:<key>``), the tender and the proposal
+    version. A later review with the same finding key on the same tender links the task
+    that already exists instead of creating a second one (001 FR-018/FR-019).
+    Returns the task id, or ``None`` when the approver rejects.
+    """
+    if decision not in GAP_FINDING_DECISIONS:
+        raise RegistryError("bad_decision")
+    role = authorize(conn, actor, tender_id, "create_gap_task")
+    gap = _gap_row(conn, tender_id, report_id, finding_key)
+    if gap["state"] != "finding_approved":
+        raise RegistryError("gap_finding_not_approved")
+    record_approval(conn, actor=actor, subject_type="gap_task",
+                    subject_id=f"{report_id}:{finding_key}", decision=decision,
+                    acting_role=role, tender_id=tender_id, reservations=reservations)
+    if decision == "rejected":
+        conn.execute("UPDATE gap_proposals SET state = 'rejected' WHERE report_id = ? AND finding_key = ?",
+                     (report_id, finding_key))
+        return None
+    existing = conn.execute(
+        "SELECT task_id FROM tasks WHERE tender_id = ? AND origin = ?",
+        (tender_id, f"gap:{finding_key}")).fetchone()
+    if existing is not None:
+        task_id = existing["task_id"]
+    else:
+        task_id = "TK-" + uuid.uuid4().hex[:16]
+        conn.execute(
+            "INSERT INTO tasks (task_id, tender_id, title, owner_user_id, owner_role, due_at, status,"
+            " origin, proposal_version, synthetic) VALUES (?, ?, ?, NULL, 'approver', NULL, 'open', ?, ?, 1)",
+            (task_id, tender_id, f"سد ثغرة {gap['criterion_id']}: {gap['summary']}"[:300],
+             f"gap:{finding_key}", gap["proposal_version"]))
+    conn.execute(
+        "UPDATE gap_proposals SET state = 'task_created', task_id = ? WHERE report_id = ? AND finding_key = ?",
+        (task_id, report_id, finding_key))
+    return task_id
+
+
+def _gap_view(action):
+    def view(tender_id, report_id, finding_key):
+        check_tender_id(tender_id)
+        decision = request.form.get("decision", "approved")
+        conn = db()
+        try:
+            with conn:
+                action(conn, user(), tender_id, report_id, finding_key, decision, _reservations())
+        except AuthzError as exc:
+            return refused(exc)
+        except RegistryError as exc:
+            return conflict(exc)
+        flash("سُجّل القرار على الثغرة.")
+        return redirect(url_for("tenders.tender_page", tender_id=tender_id))
+    view.__name__ = f"gap_{action.__name__}"
+    return view
+
+
+bp.add_url_rule("/tenders/<tender_id>/gaps/<report_id>/<finding_key>/finding", "gap_finding",
+                state_change(login_required(_gap_view(approve_gap_finding))), methods=["POST"])
+bp.add_url_rule("/tenders/<tender_id>/gaps/<report_id>/<finding_key>/task", "gap_task",
+                state_change(login_required(_gap_view(create_gap_task))), methods=["POST"])

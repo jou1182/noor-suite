@@ -9,6 +9,7 @@ from flask import Blueprint, render_template
 from .authz import AuthzError, authorize
 from .registry import ACCEPT_REQUIRED_FIELDS
 from .security import login_required
+from .views_approval import GAP_STATE_AR  # noqa: E402
 from .views_common import (
     DECISION_LABELS,
     FIELD_LABELS,
@@ -100,5 +101,6 @@ def tender_page(tender_id):
         "changes": conn.execute(
             "SELECT * FROM change_log WHERE tender_id = ? ORDER BY id", (tender_id,)).fetchall(),
         "decision_labels": DECISION_LABELS,
+        "gap_state_ar": GAP_STATE_AR,
     }
     return render_template("tenders/page.html", **context)

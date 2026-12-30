@@ -17,6 +17,13 @@
 اسم الحاوية على السيرفر: `noor-suite-noor-home-1`، فأمر كلمات المرور هناك:
 `docker exec noor-suite-noor-home-1 cat /data/secrets/noor.env`
 
+## الرابط العام (قرار المالك 2026-12-30)
+
+- الرابط: https://noor.joutricks.cfd ، وسجله في Cloudflare من نوع A وبحالة DNS only.
+- nginx على السيرفر فيه ملف واحد جديد `noor.joutricks.cfd` (نسخته في `deploy/proxy/`) بحد 10 محاولات دخول في الدقيقة، والشهادة من certbot وبتتجدد لوحدها.
+- النسخة الاحتياطية لإعدادات nginx قبل الإضافة: `/root/noor-backups/nginx-20261230-140015.tgz`.
+- الرجوع: امسح `/etc/nginx/sites-enabled/noor.joutricks.cfd` و`/etc/nginx/sites-available/noor.joutricks.cfd`، ثم `nginx -t && systemctl reload nginx`، وامسح سجل noor من Cloudflare.
+
 ## كلمات المرور
 
 تُولَّد أول مرة في الملف `/data/secrets/noor.env` داخل مجلد الحاوية، ولا تُكتب في الكود ولا في المحادثة:

@@ -20,7 +20,7 @@ services:
       - |
         set -eu
         export HOME=/tmp PIP_NO_CACHE_DIR=1
-        REF=3bcfcf4b21cce4cb65477cfa7f9e75df13d1ab83
+        REF=e330c073a398ff206bf43a14741a3ff80ab2e57a
         APP=/data/app/$$REF
         mkdir -p /data/app
         if [ ! -f $$APP/.ready ]; then
@@ -32,7 +32,7 @@ services:
         fi
         chown -R 10001:10001 /data
         export PYTHONPATH=$$APP/tests/support/no_network:$$APP/packages/noor_contracts:$$APP/platforms/nmis:$$APP/packages/noor_identity:$$APP/packages/noor_sso/python:$$APP/packages/noor_runtime:$$APP/site
-        export NOOR_NETGUARD=1 NOOR_ROOT=$$APP NOOR_DEPLOY_DATA=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
+        export NOOR_PUBLIC_ORIGIN=https://noor.joutricks.cfd NOOR_NETGUARD=1 NOOR_ROOT=$$APP NOOR_DEPLOY_DATA=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
         exec setpriv --reuid=10001 --regid=10001 --clear-groups sh $$APP/deploy/entrypoint.sh
 volumes:
   noor-data:

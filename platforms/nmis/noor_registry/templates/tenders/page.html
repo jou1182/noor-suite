@@ -175,6 +175,15 @@
       <tbody>{% for s in matrix.outline %}<tr><td><span class="ltr">{{ s.no }}.x</span> {{ s.title }}</td><td class="ltr">{{ '%g' % s.weight }}</td>
         <td>{% if s.items %}{% for i in s.items %}<span class="ltr">{{ i.id }}</span> {{ i.name }} ({{ '%g' % i.weight }}){% if i.guessed %} <span class="muted">· اتحط هنا تقديري، راجعه</span>{% endif %}{% if not loop.last %}<br />{% endif %}{% endfor %}{% else %}<span class="muted">مفيش معيار موزون؛ القسم مطلوب نظاميًا بس.</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% endif %}
+    {% if matrix.staffing %}
+    <h3 class="mt">الكوادر المطلوبة والسير الذاتية</h3>
+    <p class="hint">من متطلبات الكراسة؛ عمود «يتأكد عليه» هو كلام الكراسة اللي السيرة الذاتية لازم تبرزه للمشروع ده.</p>
+    <div class="table-wrap"><table><thead><tr><th scope="col">الوظيفة</th><th scope="col">الخبرة</th><th scope="col">سيرة ذاتية في الخزنة</th><th scope="col">يتأكد عليه</th></tr></thead>
+      <tbody>{% for s in matrix.staffing %}<tr><td>{{ s.role }} <span class="muted ltr">{{ s.refs | join(', ') }}</span></td>
+        <td>{% if s.years %}{{ s.years }} سنة على الأقل{% else %}<span class="muted">مش محددة</span>{% endif %}</td>
+        <td>{% if s.cvs %}{{ s.cvs | join('، ') }}{% else %}<strong>ناقصة</strong>{% endif %}</td>
+        <td>{{ s.stress | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
     <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>
     <p>مشاريع مماثلة: {{ assets.projects | length }} · سير ذاتية في التخصص: {{ assets.cvs | length }}</p>
     {% if can_build %}

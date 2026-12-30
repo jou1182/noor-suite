@@ -342,3 +342,51 @@ def proposal_outline(criteria: list[dict]) -> list[dict]:
     for s in sections:
         s.pop("stems")
     return sections
+
+
+ROLE_STEMS = {
+    "مدير المشروع": ("مدير مشروع", "مدير المشروع"),
+    "مهندس موقع": ("مهندس موقع", "مهندس الموقع", "مهندس تنفيذ"),
+    "مهندس تخطيط": ("تخطيط", "جدول زمني", "برايمافيرا", "primavera"),
+    "مهندس جودة": ("مهندس جود", "مسؤول جود", "مدير جود"),
+    "مسؤول سلامة": ("سلام", "hse"),
+    "مساح": ("مساح", "مسح"),
+    "مهندس كهرباء": ("كهرب",),
+    "مهندس ميكانيكا": ("ميكانيك",),
+    "مراقب": ("مراقب",),
+}
+YEARS = re.compile(r"(\d{1,2})\s*(?:سنه|سنوات|سنين|عام|اعوام)")
+
+
+def _roles_in(text: str) -> set[str]:
+    from .booklet import normalize
+    t = normalize(text).lower()
+    return {role for role, stems in ROLE_STEMS.items() if any(normalize(s).lower() in t for s in stems)}
+
+
+def staffing_match(regs: dict | None, cvs: list) -> list[dict]:
+    """Booklet staffing asks (role + years) against the CVs in the vault, with the words to stress.
+
+    CV titles follow the company's naming, "name - role". Nothing here rewrites a CV: it says which
+    CV fills which ask and which booklet words that CV should carry for this tender.
+    """
+    from .booklet import normalize
+    asks: dict[str, dict] = {}
+    for r in (regs or {}).get("requirements", []):
+        text = r.get("text", "")
+        for role in _roles_in(text):
+            m = YEARS.search(normalize(text))
+            entry = asks.setdefault(role, {"role": role, "years": None, "refs": [], "words": set()})
+            if m:
+                entry["years"] = max(entry["years"] or 0, int(m.group(1)))
+            entry["refs"].append(r.get("id"))
+            entry["words"].update(w for w in r.get("words", []) if len(w) > 3)
+    for c in (regs or {}).get("criteria", []):
+        for role in _roles_in(f"{c.get('group', '')} {c.get('name', '')}"):
+            asks.setdefault(role, {"role": role, "years": None, "refs": [], "words": set()})["refs"].append(c.get("id"))
+    out = []
+    for role, ask in sorted(asks.items()):
+        fits = [dict(cv) for cv in cvs if role in _roles_in(cv["title"])]
+        out.append({"role": role, "years": ask["years"], "refs": ask["refs"][:6],
+                    "cvs": [f["title"] for f in fits], "stress": sorted(ask["words"])[:8]})
+    return out

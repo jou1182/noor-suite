@@ -74,3 +74,17 @@ def test_proposal_outline_sends_criteria_to_sections():
     assert by["3"]["weight"] == 50
     assert any(i["guessed"] for i in by["3"]["items"])
     assert sum(s["weight"] for s in out) == 100
+
+
+def test_staffing_match_reads_roles_years_and_cvs():
+    from noor_registry.knowledge import staffing_match
+    regs = {"requirements": [
+        {"id": "REQ-001", "text": "يجب تعيين مدير مشروع بخبرة لا تقل عن 15 سنة في مشاريع المياه",
+         "words": ["مشاريع", "المياه", "مدير"]},
+        {"id": "REQ-002", "text": "يلتزم المقاول بتوفير مسؤول سلامة متفرغ", "words": ["متفرغ"]},
+    ], "criteria": []}
+    cvs = [{"title": "أحمد علي - مدير مشروع"}, {"title": "سالم - مساح"}]
+    out = {r["role"]: r for r in staffing_match(regs, cvs)}
+    assert out["مدير المشروع"]["years"] == 15
+    assert out["مدير المشروع"]["cvs"] == ["أحمد علي - مدير مشروع"]
+    assert out["مسؤول سلامة"]["cvs"] == []

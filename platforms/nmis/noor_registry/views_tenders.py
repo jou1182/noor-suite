@@ -145,6 +145,9 @@ def _matrix(tender_id):
                 "SELECT * FROM marks WHERE tender_id = ?", (tender_id,))}
         out["sheet"] = booklet.score_sheet(regs["criteria"], regs["gates"], marks)
         out["outline"] = knowledge.proposal_outline(regs["criteria"])
+        with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+            cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
+        out["staffing"] = knowledge.staffing_match(regs, cvs)
     return out
 
 

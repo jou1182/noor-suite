@@ -1,0 +1,304 @@
+"""Al-Noor knowledge layer: what stays the company's own even when everyone has AI.
+
+* Activity plan: ATPAS codes registry (``codes_registry.json``, the format of the owner's
+  ATPAS repo) read from ``NOOR_ATPAS_CONTENT_DIR``; the tender's project type picks the
+  activities, ordered by ``sequence_order`` with their dependencies pulled in.
+* Standards by sector: the reference table of the owner's JoUReady review constitution
+  (v3.1, section "مرجع الأكواد حسب القطاع"): names of standards only, never clause text.
+* Evidence vault: certificates, CVs, past projects, with expiry, kept in ``knowledge.sqlite``
+  beside the registry database. Rows carry ``data_class`` (constitution 3.1.0, clause 4).
+* Lessons: what earlier reviews found and what the people decided, counted per criterion.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+KB_FILENAME = "knowledge.sqlite"
+
+# Project type (registry) -> ATPAS registry project_ids, and sectors for the standards table.
+PROJECT_MAP = {
+    "water_network": {"registry": ("water_supply", "water_transmission"), "sectors": ("water", "infra", "safety")},
+    "sewer_network": {"registry": ("wastewater",), "sectors": ("water", "infra", "safety")},
+    "storm_network": {"registry": ("wastewater",), "sectors": ("water", "infra", "safety")},
+    "roads": {"registry": ("asphalt", "road_maintenance"), "sectors": ("roads", "infra", "safety")},
+    "buildings": {"registry": ("general_construction",), "sectors": ("buildings", "mep", "safety")},
+}
+
+# Source: JoUReady review constitution v3.1 (owner's repo), table "مرجع الأكواد حسب القطاع".
+# The table is for checking that a proposal cites consistent standards; editions and clauses
+# come from the booklet, never from memory.
+STANDARDS = {
+    "infra": ("البنية التحتية العامة", ("SBC", "AASHTO", "ASTM", "ACI", "PCI")),
+    "water": ("المياه والصرف الصحي", ("AWWA", "WEF", "BS EN 752", "NWC Standards")),
+    "roads": ("الطرق والنقل", ("AASHTO", "SBC-501", "MOT Standards", "Aramco Standards")),
+    "buildings": ("المباني والإنشاءات", ("SBC 301–304", "ACI 318", "AISC", "IBC")),
+    "mep": ("الكهروميكانيكال", ("IEEE", "NFPA", "ASHRAE", "NEC", "IEC")),
+    "safety": ("السلامة", ("OSHA", "NFPA", "SBC 801", "NEBOSH Standards")),
+}
+STANDARDS_SOURCE = "جدول «مرجع الأكواد حسب القطاع» في دستور مراجعة JoUReady 3.1"
+
+# Company assets used in every tender (owner request 2026-12-30), grouped as the owner listed them.
+EVIDENCE_GROUPS = {
+    "company": ("مستندات الشركة الثابتة", (
+        ("cr", "السجل التجاري"), ("zakat", "شهادة الزكاة والدخل"), ("vat", "شهادة ضريبة القيمة المضافة"),
+        ("classification", "تصنيف المقاولين"), ("chamber", "شهادة الغرفة التجارية"),
+        ("saudization", "شهادة السعودة"), ("gosi", "شهادة التأمينات الاجتماعية"))),
+    "quality": ("شهادات الجودة والسلامة", (
+        ("iso", "شهادة ISO"), ("hse", "شهادة أمن وسلامة"))),
+    "experience": ("الخبرة والفريق", (
+        ("experience", "شهادة خبرة"), ("cv", "سيرة ذاتية"))),
+    "projects": ("المشاريع", (
+        ("project_similar", "مشروع مماثل"), ("project_completed", "مشروع مكتمل"),
+        ("project_ongoing", "مشروع جارٍ"))),
+    "other": ("أخرى", (("other", "مستند آخر"),)),
+}
+EVIDENCE_KINDS = {k: label for _, (_, items) in EVIDENCE_GROUPS.items() for k, label in items}
+KIND_GROUP = {k: g for g, (_, items) in EVIDENCE_GROUPS.items() for k, _ in items}
+# Expected in every tender submission; the tender page lists what is missing or expires before closing.
+ALWAYS_REQUIRED = ("cr", "zakat", "vat", "classification", "chamber", "saudization", "gosi")
+SECTOR_LABELS = {key: label for key, (label, _) in STANDARDS.items()}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS evidence (
+    evidence_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    issuer TEXT,
+    sector TEXT,
+    valid_until TEXT,
+    file_name TEXT,
+    data_class TEXT NOT NULL CHECK (data_class IN ('synthetic', 'real')),
+    added_by TEXT NOT NULL,
+    added_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outcomes (
+    tender_id TEXT PRIMARY KEY,
+    result TEXT NOT NULL CHECK (result IN ('won', 'lost', 'withdrawn', 'cancelled')),
+    winner TEXT,
+    our_rank INTEGER,
+    lesson TEXT,
+    recorded_by TEXT NOT NULL,
+    recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS marks (
+    tender_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    score INTEGER,
+    status TEXT,
+    note TEXT,
+    marked_by TEXT NOT NULL,
+    marked_at TEXT NOT NULL,
+    PRIMARY KEY (tender_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS ai_notes (
+    note_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tender_id TEXT NOT NULL,
+    rfp_name TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
+
+def open_kb(data_dir) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(Path(data_dir) / KB_FILENAME))
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    return conn
+
+
+# ---------------------------------------------------------------- activity plan
+
+def _registry_path() -> Path | None:
+    folder = os.environ.get("NOOR_ATPAS_CONTENT_DIR")
+    if not folder:
+        return None
+    path = Path(folder) / "codes_registry.json"
+    return path if path.is_file() else None
+
+
+def load_registry() -> dict:
+    path = _registry_path()
+    if path is None:
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    codes = data.get("codes") if isinstance(data, dict) else None
+    return codes if isinstance(codes, dict) else {}
+
+
+def activity_plan(project_type: str | None) -> list[dict]:
+    """Active registry codes for the project type, dependencies first, in sequence order."""
+    codes = load_registry()
+    wanted = set(PROJECT_MAP.get(project_type or "", {}).get("registry", ()))
+    if not codes or not wanted:
+        return []
+    chosen = {cid for cid, c in codes.items()
+              if c.get("status", "active") == "active" and wanted & set(c.get("project_ids", []))}
+    pending = list(chosen)
+    while pending:  # pull in dependencies, whatever their project list says
+        for dep in codes.get(pending.pop(), {}).get("dependencies", []) or []:
+            if dep in codes and dep not in chosen:
+                chosen.add(dep)
+                pending.append(dep)
+    rows = [{"code_id": cid, "name": codes[cid].get("activity_name_ar") or cid,
+             "category": str(codes[cid].get("category", "")),
+             "order": codes[cid].get("sequence_order", 9999),
+             "dependencies": codes[cid].get("dependencies", []) or [],
+             "pages": codes[cid].get("page_count")} for cid in chosen]
+    return sorted(rows, key=lambda r: (r["order"], r["code_id"]))
+
+
+def plan_categories(plan: list[dict], licensed: set[str]) -> list[str]:
+    """Build codes (activities.json keys) that the plan covers and the content licenses."""
+    seen: list[str] = []
+    for row in plan:
+        if row["category"] in licensed and row["category"] not in seen:
+            seen.append(row["category"])
+    return seen
+
+
+def standards_for(project_type: str | None) -> list[tuple[str, tuple[str, ...]]]:
+    return [STANDARDS[s] for s in PROJECT_MAP.get(project_type or "", {}).get("sectors", ())]
+
+
+# ---------------------------------------------------------------- evidence vault
+
+def evidence_rows(conn, sector: str | None = None):
+    rows = conn.execute("SELECT * FROM evidence ORDER BY kind, title").fetchall()
+    today = date.today().isoformat()
+    out = []
+    for r in rows:
+        if sector and r["sector"] and r["sector"] not in sector:
+            continue
+        expired = bool(r["valid_until"] and r["valid_until"] < today)
+        soon = bool(r["valid_until"] and not expired and _days(today, r["valid_until"]) <= 60)
+        out.append({**dict(r), "expired": expired, "soon": soon,
+                    "kind_label": EVIDENCE_KINDS.get(r["kind"], r["kind"]),
+                    "sector_label": SECTOR_LABELS.get(r["sector"] or "", "عام")})
+    return out
+
+
+def _days(a: str, b: str) -> int:
+    return (date.fromisoformat(b) - date.fromisoformat(a)).days
+
+
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def matching_evidence(conn, project_type: str | None):
+    sectors = PROJECT_MAP.get(project_type or "", {}).get("sectors", ())
+    return [r for r in evidence_rows(conn) if not r["sector"] or r["sector"] in sectors]
+
+
+# ---------------------------------------------------------------- lessons
+
+def lessons(registry_conn) -> list[dict]:
+    """Per criterion: in how many tenders a gap was raised, and what people decided."""
+    rows = registry_conn.execute(
+        "SELECT criterion_id, COUNT(DISTINCT tender_id) AS tenders, COUNT(*) AS raised,"
+        " SUM(state = 'task_created') AS tasks, SUM(state = 'rejected') AS rejected,"
+        " MAX(summary) AS summary FROM gap_proposals GROUP BY criterion_id"
+        " ORDER BY tenders DESC, raised DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def lessons_by_criterion(registry_conn) -> dict[str, dict]:
+    return {row["criterion_id"]: row for row in lessons(registry_conn)}
+
+
+# ---------------------------------------------------------------- per-tender intelligence
+
+def asset_check(kb, closing_at: str | None, project_type: str | None) -> dict:
+    """Which always-required company documents are missing, expired, or expire before closing."""
+    rows = evidence_rows(kb)
+    closing = (closing_at or "")[:10] or None
+    by_kind: dict[str, list] = {}
+    for r in rows:
+        by_kind.setdefault(r["kind"], []).append(r)
+    missing = [EVIDENCE_KINDS[k] for k in ALWAYS_REQUIRED if k not in by_kind]
+    expiring = [r for r in rows if r["valid_until"] and closing and r["valid_until"] < closing]
+    sectors = PROJECT_MAP.get(project_type or "", {}).get("sectors", ())
+    projects = [r for r in rows if KIND_GROUP.get(r["kind"]) == "projects"
+                and (not r["sector"] or r["sector"] in sectors)]
+    cvs = [r for r in rows if r["kind"] == "cv" and (not r["sector"] or r["sector"] in sectors)]
+    return {"missing": missing, "expiring": expiring, "projects": projects, "cvs": cvs}
+
+
+def go_no_go(registry_conn, kb, tender) -> dict:
+    """A transparent first score for "should we bid?": each factor says what it saw.
+
+    It advises; the decision stays the person's (recorded in approvals)."""
+    from datetime import datetime
+    factors = []
+    score = 0
+    closing = (tender["closing_at"] or "")[:10]
+    if closing and DATE_RE.match(closing):
+        days = (date.fromisoformat(closing) - date.today()).days
+        pts = 25 if days >= 21 else 15 if days >= 10 else 5 if days >= 3 else 0
+        factors.append((pts, 25, f"الوقت المتبقي {days} يوم" if days >= 0 else "الموعد انتهى"))
+    else:
+        pts = 10
+        factors.append((pts, 25, "موعد الإغلاق مش معروف"))
+    score += pts
+    check = asset_check(kb, tender["closing_at"], tender["project_type"])
+    pts = 20 if not check["missing"] and not check["expiring"] else 10 if len(check["missing"]) <= 2 else 0
+    factors.append((pts, 20, "مستندات الشركة كاملة وسارية" if pts == 20 else
+                    f"مستندات ناقصة أو هتنتهي: {len(check['missing']) + len(check['expiring'])}"))
+    score += pts
+    n_proj = len(check["projects"])
+    pts = 25 if n_proj >= 3 else 15 if n_proj >= 1 else 0
+    factors.append((pts, 25, f"مشاريع مماثلة في الخزنة: {n_proj}"))
+    score += pts
+    load = registry_conn.execute("SELECT COUNT(*) FROM tenders WHERE status = 'accepted'").fetchone()[0]
+    pts = 15 if load <= 3 else 8 if load <= 6 else 0
+    factors.append((pts, 15, f"منافسات شغالة دلوقتي: {load}"))
+    score += pts
+    ids = [r[0] for r in registry_conn.execute(
+        "SELECT tender_id FROM tenders WHERE project_type = ? AND tender_id != ?",
+        (tender["project_type"], tender["tender_id"]))] if tender["project_type"] else []
+    same = len(ids)
+    marks = ",".join("?" * len(ids))  # only "?" placeholders; values are bound
+    won = sum(1 for (res,) in kb.execute(f"SELECT result FROM outcomes WHERE tender_id IN ({marks})",  # noqa: S608
+                                         ids) if res == "won") if ids else 0
+    pts = 15 if won else 8 if same else 5
+    factors.append((pts, 15, f"منافسات سابقة من نفس النوع: {same}، كسبنا منها: {won}"))
+    score += pts
+    verdict = "ادخل" if score >= 70 else "ادرسها كويس" if score >= 45 else "الأرجح لأ"
+    return {"score": score, "verdict": verdict, "factors": factors,
+            "at": datetime.now().strftime("%Y-%m-%d")}
+
+
+QUESTION_TEMPLATES = {
+    "mismatch": "نرجو توضيح المطلوب في «{c}»، لأن ما ورد في الكراسة بخصوصه غير متسق: {m}",
+    "unverifiable": "نرجو تأكيد متطلب «{c}» أو إرفاق المرجع الخاص به، لعدم وضوحه في الكراسة: {m}",
+}
+
+
+def clarification_questions(registry_conn, tender_id: str, analysis: dict | None) -> list[str]:
+    """Draft questions to send to the issuing entity before the inquiry deadline."""
+    qs: list[str] = []
+    if analysis is not None:
+        result = analysis.get("result", {})
+        if not result.get("sbc_refs"):
+            qs.append("نرجو تحديد إصدارات كود البناء السعودي والمواصفات المعتمدة لهذا المشروع، لعدم ذكرها في الكراسة.")
+        if not result.get("dates"):
+            qs.append("نرجو تأكيد مدة التنفيذ وتاريخ بدء الأعمال المتوقع، لعدم ورودهما في الكراسة.")
+    rows = registry_conn.execute(
+        "SELECT f.criterion_id, f.result, f.message FROM findings f JOIN review_reports r"
+        " ON r.report_id = f.report_id WHERE r.tender_id = ? AND f.result != 'match'"
+        " ORDER BY f.criterion_id", (tender_id,)).fetchall()
+    for r in rows:
+        qs.append(QUESTION_TEMPLATES[r["result"]].format(c=r["criterion_id"], m=r["message"][:160]))
+    return qs[:12]

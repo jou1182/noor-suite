@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}المكتبة والأدلة — {{ identity.system_name }}{% endblock %}
+{% block crumb %}المعرفة / المكتبة والأدلة{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>المكتبة والأدلة</h1>
+    <p>اللي بيفضل ملك الشركة مهما الكل استخدم ذكاء اصطناعي: مستنداتها وخبراتها وسجل أنشطتها وقراراتها في كل عطاء.</p>
+  </div>
+</div>
+
+<div class="metrics">
+  <div class="metric"><strong>{{ evidence | length }}</strong><span>مستند في خزنة الأصول</span></div>
+  <div class="metric"><strong>{{ evidence | selectattr('expired') | list | length }}</strong><span>منتهي الصلاحية</span></div>
+  <div class="metric"><strong>{{ evidence | selectattr('soon') | list | length }}</strong><span>هينتهي خلال 60 يوم</span></div>
+  <div class="metric"><strong>{{ lessons | length }}</strong><span>معيار اتعلمنا منه</span></div>
+</div>
+
+<section class="panel" id="evidence" aria-labelledby="ev-h">
+  <div class="panel-head"><h2 id="ev-h">خزنة أصول الشركة</h2><span class="muted">بتتسحب في كل عطاء، مع تنبيه قبل ما أي مستند ينتهي</span></div>
+  {% for gkey, (glabel, items) in groups.items() %}
+  {% set rows = evidence | selectattr('kind', 'in', items | map('first') | list) | list %}
+  <h3 class="mt">{{ glabel }}</h3>
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المستند</th><th scope="col">النوع</th><th scope="col">الجهة</th><th scope="col">القطاع</th><th scope="col">ساري لحد</th></tr></thead>
+    <tbody>{% for e in rows %}<tr>
+      <td>{{ e.title }}{% if e.data_class == 'synthetic' %} <span class="chip">تجريبي</span>{% endif %}{% if e.file_name %}<span class="next-step">مرفق ملف</span>{% endif %}</td>
+      <td>{{ e.kind_label }}</td><td>{{ e.issuer or '—' }}</td><td>{{ e.sector_label }}</td>
+      <td>{% if e.valid_until %}<span class="chip {% if e.expired %}chip-deadline late{% elif e.soon %}chip-deadline{% endif %}">{{ e.valid_until }}{% if e.expired %} · منتهي{% elif e.soon %} · قرب ينتهي{% endif %}</span>{% else %}—{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">لسه مفيش مستندات هنا.</p>{% endif %}
+  {% endfor %}
+
+  {% if can_edit %}
+  <h3 class="mt">أضف مستند</h3>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('knowledge.add_evidence') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="field-row">
+      <div class="field"><label for="ev-kind">النوع</label><select id="ev-kind" name="kind">{% for gkey, (glabel, items) in groups.items() %}<optgroup label="{{ glabel }}">{% for k, label in items %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+      <div class="field"><label for="ev-title">العنوان</label><input id="ev-title" name="title" maxlength="200" required /></div>
+      <div class="field"><label for="ev-issuer">الجهة المصدرة</label><input id="ev-issuer" name="issuer" maxlength="200" /></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="ev-sector">القطاع</label><select id="ev-sector" name="sector"><option value="">عام (كل المشاريع)</option>{% for k, v in sectors.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="ev-valid">ساري لحد</label><input id="ev-valid" name="valid_until" type="date" dir="ltr" /></div>
+      <div class="field"><label for="ev-class">نوع البيانات</label><select id="ev-class" name="data_class"><option value="real">حقيقية</option><option value="synthetic">تجريبية</option></select></div>
+      <div class="field"><label for="ev-file">الملف (PDF أو Word)</label><input id="ev-file" name="file" type="file" accept=".pdf,.docx" /></div>
+    </div>
+    <button type="submit">أضف للخزنة</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="plan-h">
+  <div class="panel-head"><h2 id="plan-h">سجل أنشطة ATPAS حسب نوع المشروع</h2><span class="muted">بيختار الأنشطة وترتيبها تلقائيًا لكل منافسة</span></div>
+  {% if not registry_loaded %}
+  <p>سجل الأكواد (<span class="ltr">codes_registry.json</span>) مش محمّل على السيرفر ده. أول ما يتحط في مجلد محتوى ATPAS، الخطة هتظهر هنا ولكل منافسة.</p>
+  {% else %}
+  {% for t in project_types %}{% set p = plans[t] %}
+  <details {% if loop.first %}open{% endif %}><summary><strong>{{ project_type_labels.get(t, t) }}</strong> · {{ p | length }} نشاط</summary>
+    {% if p %}<ol>{% for a in p %}<li><span class="ltr">{{ a.code_id }}</span> — {{ a.name }}</li>{% endfor %}</ol>{% else %}<p class="muted">مفيش أنشطة في السجل للنوع ده.</p>{% endif %}
+  </details>
+  {% endfor %}
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="std-h">
+  <div class="panel-head"><h2 id="std-h">المعايير المرجعية حسب القطاع</h2><span class="muted">للتأكد إن العرض بيستشهد بمعايير متسقة</span></div>
+  <div class="table-wrap"><table><thead><tr><th scope="col">القطاع</th><th scope="col">المعايير</th></tr></thead>
+    <tbody>{% for key, (label, items) in standards.items() %}<tr><td>{{ label }}</td><td class="ltr">{{ items | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="hint">المصدر: {{ standards_source }}. أسماء معايير بس، والإصدارات والبنود من الكراسة.</p>
+</section>
+
+<section class="panel" aria-labelledby="les-h">
+  <div class="panel-head"><h2 id="les-h">ذاكرة العطاءات</h2><span class="muted">كل مراجعة وكل قرار بيتحسب هنا</span></div>
+  {% if lessons %}
+  <div class="table-wrap"><table><thead><tr><th scope="col">المعيار</th><th scope="col">منافسات ظهر فيها</th><th scope="col">اتحول مهمة</th><th scope="col">اترفض</th><th scope="col">آخر ملاحظة</th></tr></thead>
+    <tbody>{% for l in lessons %}<tr><td>{{ l.criterion_id }}</td><td>{{ l.tenders }}</td><td>{{ l.tasks or 0 }}</td><td>{{ l.rejected or 0 }}</td><td>{{ l.summary }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">لسه مفيش مراجعات. أول ما تراجع عروض، الأنماط المتكررة هتظهر هنا.</p>{% endif %}
+  {% if outcomes %}
+  <h3 class="mt">نتائج الترسية</h3>
+  <ul>{% for o in outcomes %}<li><span class="ltr">{{ o.tender_id }}</span>: {{ {'won':'كسبناها','lost':'خسرناها','withdrawn':'انسحبنا','cancelled':'اتلغت'}[o.result] }}{% if o.winner %} · الفائز {{ o.winner }}{% endif %}{% if o.lesson %} · {{ o.lesson }}{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endblock %}

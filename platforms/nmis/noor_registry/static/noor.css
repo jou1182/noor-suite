@@ -284,3 +284,122 @@ details.limits ul { margin: .75rem 0 0; padding-inline-start: 1.25rem; color: va
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .mt { margin-top: 1.25rem; }
+
+/* ======================================================================
+   Unified green theme + intelligent shell (owner decision 2026-12-30):
+   one system, one theme, in the greens of the Etimad portal and the Radar;
+   layout taken from JoUReady (side navigation, top bar, agents per stage).
+   ====================================================================== */
+:root {
+  --g-nav: #0b3b2e;      /* deep green side bar */
+  --g-nav-2: #12503f;
+  --g-brand: #087b5e;    /* primary actions, links */
+  --g-teal: #0f766e;
+  --g-mint: #14b8a6;     /* highlight on dark */
+  --g-paper: #f5faf7;
+  --g-line: #d5e5dd;
+  --ink: #12312a;
+  --muted: #587168;
+  --card: #ffffff;
+  --brand: var(--g-brand);
+  --on-brand: #ffffff;
+  --focus: #0d9488;
+  --flow: #14b8a6;
+  --canvas: var(--g-paper);
+  --rule: var(--g-line);
+  --rule-strong: #b3cec2;
+  --brand-soft: #e6f3ed;
+  --flow-soft: #e3f6f2;
+  --ok: #1f7a4d;
+  --fail: #b42318;
+  --warn: #92600e;
+  --proposed: #355f8a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-nav: #071f18; --g-nav-2: #0d3328; --g-brand: #3cc19a; --g-paper: #0b1713; --g-line: #21392f;
+    --ink: #e2f1ea; --muted: #9db8ad; --card: #11221c; --rule-strong: #2f5245;
+    --brand-soft: #143128; --flow-soft: #12302b; --ok: #6fd39f; --fail: #f09a92; --warn: #e6b866; --proposed: #9cc2ea;
+  }
+}
+
+body.shell-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+.side {
+  background: var(--g-nav); color: #d6ebe2; padding: 1.6rem 1.1rem 1.2rem;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1.2rem;
+}
+.side .brand { color: #fff; font-size: 1.35rem; }
+.side .brand-mark { color: var(--g-mint); }
+.side .tagline { color: #9fc5b6; font-size: .82rem; margin: -.6rem 0 0; }
+.side nav h2 { font-size: .78rem; color: #8fb9a8; font-weight: 400; margin: 0 .5rem .35rem; }
+.side nav ul { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .15rem; }
+.side nav a {
+  display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: 8px;
+  color: #d6ebe2; text-decoration: none; border-inline-start: 3px solid transparent;
+}
+.side nav a:hover { background: var(--g-nav-2); color: #fff; }
+.side nav a[aria-current="page"] { background: var(--g-nav-2); color: #fff; border-inline-start-color: var(--g-mint); font-weight: 700; }
+.side nav a .n { width: 1.5rem; height: 1.5rem; flex: none; display: inline-grid; place-items: center; border-radius: 50%;
+  border: 1px solid #3d7a64; font-size: .75rem; color: #bfe6d6; }
+.side nav a.soon { opacity: .6; cursor: default; }
+.side .sidefoot { margin-top: auto; font-size: .82rem; color: #9fc5b6; line-height: 1.7; }
+.side .sidefoot form { display: inline; }
+.side .sidefoot button { background: transparent; color: #d6ebe2; border: 1px solid #3d7a64; padding: .25rem .7rem; border-radius: 6px; cursor: pointer; font: inherit; }
+.side .sidefoot a { color: #d6ebe2; }
+.workspace { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  background: var(--card); border-bottom: 1px solid var(--rule); padding: .7rem clamp(1rem, 3vw, 2.25rem);
+}
+.topbar .crumb { color: var(--muted); font-size: var(--step--1); }
+.topbar .ai-pill, .edition-pill {
+  display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; padding: .15rem .65rem;
+  border-radius: 999px; border: 1px solid var(--rule-strong); color: var(--muted); background: var(--canvas);
+}
+.workspace main { padding: clamp(1rem, 2.6vw, 2rem) clamp(1rem, 3vw, 2.25rem) 3rem; width: 100%; max-width: 1480px; margin-inline: auto; }
+.workspace footer.site { margin-top: auto; }
+
+/* Agents: each stage shows its crew, each agent with its job (JoUReady style) */
+.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: .75rem; }
+.agent {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .7rem; align-items: start;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: .85rem;
+}
+.agent .avatar {
+  grid-row: span 3; width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; color: #fff; background: var(--g-teal);
+}
+.agent.human .avatar { background: var(--g-nav); }
+.agent .who { font-weight: 700; }
+.agent .role { color: var(--muted); font-size: var(--step--1); }
+.agent .duty { grid-column: 2; font-size: var(--step--1); margin: 0; }
+.agent .engine { grid-column: 1 / -1; font-size: .78rem; color: var(--muted); border-top: 1px dashed var(--rule); padding-top: .4rem; margin-top: .2rem; }
+.agent .engine b { color: var(--ink); font-weight: 700; }
+.agent details { grid-column: 1 / -1; font-size: .82rem; }
+.agent details ul { margin: .3rem 0 0; padding-inline-start: 1.1rem; }
+
+/* Review workspace: criteria cards + findings queue (JoUReady approval view) */
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.metric { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: .9rem 1rem; }
+.metric strong { display: block; font-size: 1.7rem; line-height: 1.2; }
+.metric span { color: var(--muted); font-size: var(--step--1); }
+.criteria { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: .75rem; }
+.criterion { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--g-brand); border-radius: 12px; padding: .9rem; }
+.criterion.gate { border-top-color: var(--fail); }
+.criterion .bar { height: 6px; border-radius: 4px; background: var(--brand-soft); overflow: hidden; margin: .5rem 0; }
+.criterion .bar span { display: block; height: 100%; background: var(--g-brand); }
+.finding-card { border: 1px solid var(--rule); border-inline-start: 4px solid var(--proposed); border-radius: 10px; padding: .9rem 1rem; background: var(--card); margin-bottom: .75rem; }
+.finding-card.v-match { border-inline-start-color: var(--ok); }
+.finding-card.v-mismatch { border-inline-start-color: var(--fail); }
+.finding-card.v-unverifiable { border-inline-start-color: var(--warn); }
+.evidence { background: var(--canvas); border-inline-start: 3px solid var(--rule-strong); padding: .6rem .8rem; margin: .5rem 0; font-size: var(--step--1); }
+.ai-note { white-space: pre-wrap; background: var(--flow-soft); border-radius: 10px; padding: .9rem 1rem; font-size: var(--step--1); }
+
+@media (max-width: 900px) {
+  body.shell-body { display: block; }
+  .side { position: relative; height: auto; padding: 1rem; }
+  .side nav ul { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  .side nav h2, .side .tagline { display: none; }
+  .side nav a { white-space: nowrap; }
+}
+meter.score { width: 100%; height: .7rem; }

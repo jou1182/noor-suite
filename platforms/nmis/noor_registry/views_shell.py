@@ -63,6 +63,13 @@ def platform(platform_id: str):
             " (SELECT COUNT(*) FROM gap_proposals g WHERE g.report_id = r.report_id AND g.state = 'pending') AS pending"
             " FROM review_reports r JOIN tenders t ON t.tender_id = r.tender_id"
             " ORDER BY r.rowid DESC LIMIT 50").fetchall()
+    import json as _json
+    from pathlib import Path as _Path
+
+    from . import ai_provider
+    crew = _json.loads(_Path(__file__).with_name("agents.ar.json").read_text(encoding="utf-8"))["stages"]
+    extra["crew"] = crew.get(stage.id, [])
+    extra["ai"] = ai_provider.public_view(ai_provider.load(current_app.config["NOOR_CONFIG"].data_dir))
     frame_src = entry_url(platform_id)
     return render_template("shell/platform.html", platforms=platforms, selected=selected,
                            active_id=platform_id, stage=stage, stages=pipeline.STAGES,

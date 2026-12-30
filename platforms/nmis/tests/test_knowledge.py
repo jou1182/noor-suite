@@ -1,0 +1,54 @@
+"""Booklet registers by code, the knowledge library and the AI provider settings (2026-12-30)."""
+
+import sys
+from pathlib import Path
+
+from app_fixtures import password_for, post
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "samples" / "synthetic" / "tender-001"))
+
+
+def test_registers_from_the_sample_booklet(tmp_path):
+    from make_docs import write
+    from noor_registry import booklet
+    regs = booklet.registers(write(tmp_path))
+    assert [c["weight"] for c in regs["criteria"]] == [35, 20, 30, 15]
+    assert regs["weight_total"] == 100 and regs["passing_mark"] == 70
+    assert len(regs["gates"]) == 1 and len(regs["boq"]) == 3
+    assert any(r["type"] == "M" for r in regs["requirements"])
+    sheet = booklet.score_sheet(regs["criteria"], regs["gates"], {"E-01": {"score": 60}})
+    assert sheet["weighted"] == 21.0  # 35 × 60 / 100
+    assert sheet["recover_first"][0]["id"] == "E-03"  # 30 points not marked yet
+
+
+def test_arabic_normalisation():
+    from noor_registry.booklet import normalize
+    assert normalize("الكمّيةُ ٣٥") == "الكميه 35"
+
+
+def test_library_and_ai_settings_are_owner_scoped(client_for):
+    assert client_for("pm").get("/library").status_code == 200
+    assert client_for("view").get("/library").status_code == 200
+    assert client_for("pm").get("/settings/ai").status_code == 200
+    assert client_for("view").get("/settings/ai").status_code == 403
+
+
+def test_ai_settings_need_the_owner_password_and_hide_the_key(nmis_app, client_for):
+    pm = client_for("pm")
+    post(pm, "/settings/ai", mode="cloud", base_url="https://api.example.com/v1", model="m-1",
+         api_key="sk-test-0000000000abcd", owner_password="wrong")  # noqa: S106 - synthetic
+    assert "مزود سحابي" not in pm.get("/settings/ai").get_data(as_text=True).split("الاختيار الحالي")[1][:400]
+    post(pm, "/settings/ai", mode="cloud", base_url="https://api.example.com/v1", model="m-1",
+         api_key="sk-test-0000000000abcd", owner_password=password_for(nmis_app, "pm"))  # noqa: S106
+    page = pm.get("/settings/ai").get_data(as_text=True)
+    assert "…abcd" in page and "sk-test-0000000000abcd" not in page
+    stored = (Path(nmis_app.config.data_dir) / "ai_provider.json")
+    assert oct(stored.stat().st_mode)[-3:] == "600"
+
+
+def test_cloud_provider_must_use_https(nmis_app, client_for):
+    pm = client_for("pm")
+    post(pm, "/settings/ai", mode="cloud", base_url="http://api.example.com/v1", model="m",
+         api_key="k" * 20, owner_password=password_for(nmis_app, "pm"))
+    assert not (Path(nmis_app.config.data_dir) / "ai_provider.json").exists()

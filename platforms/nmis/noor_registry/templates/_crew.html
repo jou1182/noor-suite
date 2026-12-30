@@ -1,0 +1,14 @@
+{% macro crew_list(members, ai) %}
+<div class="crew">
+  {% for a in members %}
+  <div class="agent{% if a.human %} human{% endif %}">
+    <span class="avatar" aria-hidden="true">{{ a.name[:1] }}</span>
+    <span class="who">{{ a.name }}</span>
+    <span class="role">{{ a.role }}</span>
+    <p class="duty">{{ a.duty }}</p>
+    <p class="engine">يشتغل بـ: <b>{{ a.engine }}</b>{% if 'مزود الذكاء' in a.engine %} · {% if ai and ai.mode != 'none' %}{{ ai.label }}{% else %}مش مفعّل لسه{% endif %}{% endif %}</p>
+    {% if a.rules %}<details><summary>قواعده</summary><ul>{% for r in a.rules %}<li>{{ r }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}

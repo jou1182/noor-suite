@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from flask import Blueprint, render_template
 
@@ -127,7 +128,64 @@ def tender_page(tender_id):
         "next_step": pipeline.summary(progress), "deadline": pipeline.deadline(row["closing_at"]),
         "rfp_files": _rfp_files(), "project_type_labels": PROJECT_TYPE_AR,
     })
+    context.update(_intelligence(row, context.get("analysis")))
     return render_template("tenders/page.html", **context)
+
+
+def _matrix(tender_id):
+    from flask import current_app
+
+    from . import booklet, knowledge
+    from .views_knowledge import booklet_files, saved_registers
+    regs = saved_registers(tender_id)
+    out = {"files": booklet_files(), "regs": regs, "status_ar": booklet.STATUS}
+    if regs:
+        with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+            marks = {r["item_id"]: dict(r) for r in kb.execute(
+                "SELECT * FROM marks WHERE tender_id = ?", (tender_id,))}
+        out["sheet"] = booklet.score_sheet(regs["criteria"], regs["gates"], marks)
+    return out
+
+
+def _intelligence(row, analysis):
+    """Go/no-go, company assets, activity plan, standards, lessons, questions, AI notes, outcome."""
+    import os
+
+    from flask import current_app
+
+    from . import ai_provider, knowledge
+    config = current_app.config["NOOR_CONFIG"]
+    plan = knowledge.activity_plan(row["project_type"])
+    licensed = set()
+    folder = os.environ.get("NOOR_ATPAS_CONTENT_DIR")
+    if folder:
+        try:
+            lib = json.loads((Path(folder) / "activities.json").read_text(encoding="utf-8"))
+            licensed = {k for k, v in lib.items() if isinstance(v, dict) and v.get("licensed")}
+        except (OSError, ValueError):
+            licensed = set()
+    with knowledge.open_kb(config.data_dir) as kb:
+        gng = knowledge.go_no_go(db(), kb, row)
+        assets = knowledge.asset_check(kb, row["closing_at"], row["project_type"])
+        notes = [dict(r) for r in kb.execute(
+            "SELECT * FROM ai_notes WHERE tender_id = ? ORDER BY note_id DESC LIMIT 3", (row["tender_id"],))]
+        outcome = kb.execute("SELECT * FROM outcomes WHERE tender_id = ?", (row["tender_id"],)).fetchone()
+    agents = json.loads(Path(__file__).with_name("agents.ar.json").read_text(encoding="utf-8"))["stages"]
+    return {
+        "gng": gng, "assets": assets, "ai_notes": notes, "outcome": outcome,
+        "plan": plan, "plan_codes": knowledge.plan_categories(plan, licensed),
+        "standards": knowledge.standards_for(row["project_type"]), "standards_source": knowledge.STANDARDS_SOURCE,
+        "lessons": knowledge.lessons_by_criterion(db()),
+        "questions": knowledge.clarification_questions(db(), row["tender_id"], analysis),
+        "ai": ai_provider.public_view(ai_provider.load(config.data_dir)),
+        "matrix": _matrix(row["tender_id"]),
+        "crew": agents, "outcome_labels": {"won": "كسبناها", "lost": "خسرناها", "withdrawn": "انسحبنا",
+                                          "cancelled": "اتلغت"},
+        "verdict_ar": {"match": "مطابق", "mismatch": "غير مطابق", "unverifiable": "يحتاج تحقق"},
+        "review_findings": [dict(r) for r in db().execute(
+            "SELECT f.* FROM findings f JOIN review_reports r ON r.report_id = f.report_id"
+            " WHERE r.tender_id = ? ORDER BY r.proposal_version DESC, f.criterion_id", (row["tender_id"],))],
+    }
 
 
 PROJECT_TYPE_AR = {"water_network": "شبكة مياه", "sewer_network": "شبكة صرف صحي",

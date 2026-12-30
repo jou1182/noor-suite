@@ -27,6 +27,25 @@ def write(out_dir: Path) -> Path:
     doc = Document()
     for text in RFP_PARAGRAPHS:
         doc.add_paragraph(text)
+    doc.add_paragraph("معايير التقييم الفني (الحد الأدنى للنجاح الفني 70 درجة، ونسبة الفني إلى المالي 70/30):")
+    table = doc.add_table(rows=1, cols=3)
+    table.rows[0].cells[0].text, table.rows[0].cells[1].text, table.rows[0].cells[2].text = "م", "المعيار", "الوزن"
+    for row in (("1", "خبرة المشاريع المماثلة", "35"), ("2", "الهيكل التنظيمي وفريق العمل", "20"),
+                ("3", "منهجية التنفيذ", "30"), ("4", "خطة الجودة والسلامة", "15"),
+                ("5", "خطاب زيارة الموقع، ويستبعد العرض بدونه", "")):
+        cells = table.add_row().cells
+        for i, value in enumerate(row):
+            cells[i].text = value
+    doc.add_paragraph("يجب على المقاول تقديم شهادة تصنيف سارية، ويستبعد العرض الذي لا يرفقها.")
+    doc.add_paragraph("يلتزم المقاول بتقديم خطة زمنية مفصلة ضمن العرض الفني.")
+    boq = doc.add_table(rows=1, cols=4)
+    for i, h in enumerate(("رقم البند", "الوصف", "الوحدة", "الكمية")):
+        boq.rows[0].cells[i].text = h
+    for row in (("1.1", "حفر خنادق للخطوط", "م3", "1200"), ("1.2", "توريد وتمديد مواسير قطر 200 مم", "م.ط", "850"),
+                ("2.1", "غرف تفتيش خرسانية", "عدد", "24")):
+        cells = boq.add_row().cells
+        for i, value in enumerate(row):
+            cells[i].text = value
     target = out_dir / "rfp.docx"
     doc.save(str(target))
     return target

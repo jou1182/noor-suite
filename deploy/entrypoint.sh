@@ -21,6 +21,7 @@ set -a; . "$ENV_FILE"; set +a
 [ -f "$DATA/secrets/home_signing.pem" ] || python -m noor_registry.keys generate --out-dir "$DATA/secrets"
 [ -f "$DATA/identity/profile.json" ] || cp -r $ROOT/config/identity/noor/. "$DATA/identity/"
 [ -f "$DATA/atpas-content/activities.json" ] || cp $ROOT/samples/synthetic/tender-001/activities/activities.json "$DATA/atpas-content/"
+[ -f "$DATA/atpas-content/codes_registry.json" ] || cp $ROOT/samples/synthetic/tender-001/activities/codes_registry.json "$DATA/atpas-content/"
 [ -f "$DATA/radar.sqlite" ] || python -c "import sys; sys.path.insert(0,'$ROOT/platforms/radar'); from radar_bridge.synthetic import create; create('$DATA/radar.sqlite')"
 [ -f "$DATA/exchange/rfp.docx" ] || python $ROOT/samples/synthetic/tender-001/make_docs.py "$DATA/exchange" >/dev/null
 [ -f "$DATA/exchange/cand.json" ] || cp $ROOT/samples/synthetic/tender-001/tender-candidate.json "$DATA/exchange/cand.json"

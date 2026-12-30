@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_crew.html" import crew_list %}
 {% block title %}{{ stage.name }} — {{ identity.system_name }}{% endblock %}
+{% block crumb %}مسار العطاء / {{ stage.name }}{% endblock %}
 {% block content %}
 <ul class="stage-tabs" aria-label="المراحل">
   {% for item in platforms %}<li><a class="platform-button" href="{{ url_for('shell.platform', platform_id=item.id) }}" {% if active_id == item.id %}aria-current="page"{% endif %}>{{ stages[loop.index0].name }} <span class="visually-hidden">{{ item.name.text_ar }}</span><span class="state platform-state badge-{{ item.state_label.shape }} token-{{ item.state_label.color_token }} visually-hidden" aria-label="الواجهة المستقلة: {{ item.state_label.aria_label_ar }}">{{ item.state_label.text_ar }}</span></a></li>{% endfor %}
@@ -15,6 +17,13 @@
   {% if stage.id == 'radar' %}<a class="btn secondary" href="{{ url_for('radar.radar_list') }}">الرادار بالكامل</a>
   {% elif stage.id == 'nmis' %}<a class="btn" href="{{ url_for('manual.manual_form') }}">منافسة جديدة يدويًا</a>{% endif %}
 </div>
+
+{% if crew %}
+<section class="panel" aria-labelledby="crew-h">
+  <div class="panel-head"><h2 id="crew-h">طاقم المرحلة</h2><span class="muted">كل وكيل ليه وظيفة، والقرار للبشر</span></div>
+  {{ crew_list(crew, ai) }}
+</section>
+{% endif %}
 
 {% if frame_src %}
 <section class="panel">

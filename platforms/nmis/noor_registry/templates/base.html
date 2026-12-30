@@ -7,46 +7,68 @@
     <link rel="stylesheet" href="{{ url_for('shell.identity_asset', name='build/noor-tokens.css') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='noor.css') }}" />
   </head>
-  <body>
+  <body class="{% if current_user %}shell-body{% endif %}">
     <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
-    <header class="appbar">
+    {% if current_user %}
+    {% set here = request.endpoint or '' %}
+    {% set pid = (request.view_args or {}).get('platform_id') %}
+    <aside class="side appbar">
       <a class="brand" href="{{ url_for('home') }}" aria-label="{{ identity.system_name }}">{% if identity.logo_ok %}<img src="{{ url_for('shell.identity_asset', name=identity.logo) }}" alt="{{ identity.system_name }}" />{% else %}{% include "_mark.html" %}<span>{{ identity.short_name }}</span>{% endif %}</a>
-      {% if current_user %}
-      {% set here = request.endpoint or '' %}
+      <p class="tagline">من رصد المنافسة لعرض فني جاهز</p>
       <nav class="appnav" aria-label="التنقل الرئيسي">
         <ul>
-          <li><a href="{{ url_for('home') }}" {% if here == 'home' %}aria-current="page"{% endif %}>الرئيسية</a></li>
-          <li><a href="{{ url_for('radar.radar_list') }}" {% if here.startswith('radar.') %}aria-current="page"{% endif %}>الرادار</a></li>
-          <li><a href="{{ url_for('tenders.list_tenders') }}" {% if here.startswith('tenders.') %}aria-current="page"{% endif %}>المنافسات</a></li>
-          {% if current_user.kind == 'proposal_manager' %}
-          <li><a href="{{ url_for('owner.setup') }}" {% if here.startswith('owner.') %}aria-current="page"{% endif %}>إعداد المالك</a></li>
-          {% endif %}
+          <li><a href="{{ url_for('home') }}" {% if here == 'home' %}aria-current="page"{% endif %}><span class="n">⌂</span>الرئيسية</a></li>
+          <li><a href="{{ url_for('tenders.list_tenders') }}" {% if here.startswith('tenders.') %}aria-current="page"{% endif %}><span class="n">▦</span>المنافسات</a></li>
         </ul>
+        <h2>مسار العطاء</h2>
+        <ul>
+          <li><a href="{{ url_for('shell.platform', platform_id='radar') }}" {% if pid == 'radar' or here.startswith('radar.') %}aria-current="page"{% endif %}><span class="n">1</span>الرصد</a></li>
+          <li><a href="{{ url_for('shell.platform', platform_id='quick_analysis') }}" {% if pid == 'quick_analysis' %}aria-current="page"{% endif %}><span class="n">2</span>تحليل الكراسة</a></li>
+          <li><a href="{{ url_for('shell.platform', platform_id='nmis_full') }}" {% if pid == 'nmis_full' %}aria-current="page"{% endif %}><span class="n">3</span>السجل والمهام</a></li>
+          <li><a href="{{ url_for('shell.platform', platform_id='atpas') }}" {% if pid == 'atpas' %}aria-current="page"{% endif %}><span class="n">4</span>العرض الفني</a></li>
+          <li><a href="{{ url_for('shell.platform', platform_id='jouready') }}" {% if pid == 'jouready' %}aria-current="page"{% endif %}><span class="n">5</span>المراجعة</a></li>
+          <li><a class="soon" aria-disabled="true"><span class="n">6</span>العرض المالي (قريبًا)</a></li>
+        </ul>
+        <h2>المعرفة</h2>
+        <ul>
+          <li><a href="{{ url_for('knowledge.library') }}" {% if here == 'knowledge.library' %}aria-current="page"{% endif %}><span class="n">❖</span>المكتبة والأدلة</a></li>
+        </ul>
+        {% if current_user.kind == 'proposal_manager' %}
+        <h2>الإعدادات</h2>
+        <ul>
+          <li><a href="{{ url_for('knowledge.ai_settings') }}" {% if here == 'knowledge.ai_settings' %}aria-current="page"{% endif %}><span class="n">✦</span>مزود الذكاء</a></li>
+          <li><a href="{{ url_for('owner.setup') }}" {% if here.startswith('owner.') %}aria-current="page"{% endif %}><span class="n">⚙</span>إعداد المالك</a></li>
+        </ul>
+        {% endif %}
       </nav>
-      <div class="account">
-        <span class="edition-pill" title="البيانات الحالية تجريبية">نسخة شخصية · بيانات تجريبية</span>
-        <span class="who"><span class="visually-hidden">الحساب الحالي:</span>{{ current_user.display_name }}</span>
-        {% if current_user.kind != 'viewer' %}<a href="{{ url_for('account.password_form') }}">كلمة المرور</a>{% endif %}
+      <div class="sidefoot account">
+        <div class="who"><span class="visually-hidden">الحساب الحالي:</span>{{ current_user.display_name }}</div>
+        {% if current_user.kind != 'viewer' %}<a href="{{ url_for('account.password_form') }}">كلمة المرور</a> · {% endif %}
         <form method="post" action="{{ url_for('logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <button type="submit">خروج</button>
         </form>
       </div>
-      {% else %}
-      <span class="edition-pill">نسخة شخصية · بيانات تجريبية</span>
-      {% endif %}
-    </header>
-    <main id="main" tabindex="-1">
-      {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
-      <ul class="flash" role="status" aria-live="polite">
-        {% for category, message in messages %}<li class="{{ category }}">{{ message }}</li>{% endfor %}
-      </ul>
-      {% endif %}{% endwith %}
-      {% block content %}{% endblock %}
-    </main>
-    <footer class="site">
-      <p>{{ identity.system_name }} · {{ identity.company_name }} (كيان افتراضي للعرض)</p>
-      <p>الختم هنا تحقق من سلامة الملفات، مش توقيع ولا إثبات هوية.</p>
-    </footer>
+    </aside>
+    {% endif %}
+    <div class="workspace">
+      <header class="topbar">
+        {% if not current_user %}<a class="brand" href="{{ url_for('home') }}" aria-label="{{ identity.system_name }}">{% if identity.logo_ok %}<img src="{{ url_for('shell.identity_asset', name=identity.logo) }}" alt="{{ identity.system_name }}" />{% else %}{% include "_mark.html" %}<span>{{ identity.short_name }}</span>{% endif %}</a>{% endif %}
+        <span class="crumb">{% block crumb %}{{ identity.system_name }}{% endblock %}</span>
+        <span class="edition-pill" title="البيانات الحالية تجريبية">بيانات تجريبية</span>
+      </header>
+      <main id="main" tabindex="-1">
+        {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
+        <ul class="flash" role="status" aria-live="polite">
+          {% for category, message in messages %}<li class="{{ category }}">{{ message }}</li>{% endfor %}
+        </ul>
+        {% endif %}{% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="site">
+        <p>{{ identity.system_name }} · {{ identity.company_name }}</p>
+        <p>الختم هنا تحقق من سلامة الملفات، مش توقيع ولا إثبات هوية.</p>
+      </footer>
+    </div>
   </body>
 </html>

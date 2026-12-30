@@ -1,0 +1,312 @@
+"""Knowledge library, evidence vault, lessons and the AI provider settings.
+
+See :mod:`knowledge` and :mod:`ai_provider`. Reading is open to every signed-in user;
+changing the vault or the provider is the owner's (proposal manager), with the password
+re-entered for the provider because it decides where booklet text may go.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
+from werkzeug.security import check_password_hash
+
+from . import ai_provider, knowledge
+from .authz import AuthzError, authorize
+from .db import utc_now
+from .security import login_required, state_change
+from .views_common import check_tender_id, db, message, refused, user
+from .views_review import resolve_rfp
+
+bp = Blueprint("knowledge", __name__)
+
+MAX_FILE = 20 * 1024 * 1024
+SAFE_NAME = re.compile(r"[^\w.\-]+", re.UNICODE)
+TEXT_RE = re.compile(r"^[^\x00-\x1f<>]{2,200}$")
+
+
+def _config():
+    return current_app.config["NOOR_CONFIG"]
+
+
+def _owner():
+    me = user()
+    if me is None or me.kind != "proposal_manager" or not me.enabled:
+        abort(403)
+    return me
+
+
+@bp.get("/library")
+@login_required
+def library():
+    from .views_tenders import PROJECT_TYPE_AR, PROJECT_TYPES
+    plans = {t: knowledge.activity_plan(t) for t in PROJECT_TYPES}
+    with knowledge.open_kb(_config().data_dir) as kb:
+        evidence = knowledge.evidence_rows(kb)
+    me = user()
+    return render_template(
+        "knowledge/library.html", plans=plans, project_types=PROJECT_TYPES,
+        project_type_labels=PROJECT_TYPE_AR, standards=knowledge.STANDARDS,
+        standards_source=knowledge.STANDARDS_SOURCE, project_map=knowledge.PROJECT_MAP,
+        registry_loaded=bool(knowledge.load_registry()), evidence=evidence,
+        kinds=knowledge.EVIDENCE_KINDS, groups=knowledge.EVIDENCE_GROUPS, kind_group=knowledge.KIND_GROUP,
+        sectors=knowledge.SECTOR_LABELS, outcomes=_outcomes(),
+        lessons=knowledge.lessons(db()), can_edit=bool(me and me.kind == "proposal_manager"))
+
+
+def _outcomes():
+    with knowledge.open_kb(_config().data_dir) as kb:
+        return [dict(r) for r in kb.execute("SELECT * FROM outcomes ORDER BY recorded_at DESC LIMIT 50")]
+
+
+OUTCOME_LABELS = {"won": "كسبناها", "lost": "خسرناها", "withdrawn": "انسحبنا", "cancelled": "اتلغت"}
+
+
+@bp.post("/tenders/<tender_id>/outcome")
+@state_change
+@login_required
+def record_outcome(tender_id):
+    check_tender_id(tender_id)
+    me = _owner()
+    if db().execute("SELECT 1 FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone() is None:
+        return message("المنافسة غير موجودة.", 404)
+    result = request.form.get("result", "")
+    winner = (request.form.get("winner") or "").strip() or None
+    lesson = (request.form.get("lesson") or "").strip()[:2000] or None
+    rank = (request.form.get("our_rank") or "").strip()
+    if result not in OUTCOME_LABELS or (winner and not TEXT_RE.match(winner)):
+        return message("اختار النتيجة، واسم الفائز من غير رموز.", 400)
+    if rank and not rank.isdigit():
+        return message("ترتيبنا لازم يكون رقم.", 400)
+    with knowledge.open_kb(_config().data_dir) as kb:
+        kb.execute("INSERT OR REPLACE INTO outcomes (tender_id, result, winner, our_rank, lesson, recorded_by,"
+                   " recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (tender_id, result, winner, int(rank) if rank else None, lesson, me.user_id, utc_now()))
+    flash(f"اتسجلت نتيجة الترسية: {OUTCOME_LABELS[result]}.", "info")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#outcome")
+
+
+@bp.post("/library/evidence")
+@state_change
+@login_required
+def add_evidence():
+    me = _owner()
+    form = request.form
+    kind, title = form.get("kind", ""), (form.get("title") or "").strip()
+    issuer = (form.get("issuer") or "").strip() or None
+    sector = form.get("sector") or None
+    valid_until = (form.get("valid_until") or "").strip() or None
+    data_class = form.get("data_class", "real")
+    if kind not in knowledge.EVIDENCE_KINDS or not TEXT_RE.match(title):
+        return message("اكتب عنوان المستند واختار نوعه.", 400)
+    if issuer and not TEXT_RE.match(issuer):
+        return message("اسم الجهة المصدرة فيه رموز مش مسموحة.", 400)
+    if sector and sector not in knowledge.SECTOR_LABELS:
+        return message("القطاع مش معروف.", 400)
+    if valid_until and not knowledge.DATE_RE.match(valid_until):
+        return message("تاريخ الصلاحية بالشكل 2027-06-30.", 400)
+    if data_class not in ("real", "synthetic"):
+        return message("نوع البيانات مش معروف.", 400)
+    file_name = None
+    upload = request.files.get("file")
+    if upload is not None and upload.filename:
+        data = upload.stream.read(MAX_FILE + 1)
+        lower = upload.filename.lower()
+        ok = (lower.endswith(".pdf") and data.startswith(b"%PDF")) or (
+            lower.endswith(".docx") and data.startswith(b"PK\x03\x04"))
+        if len(data) > MAX_FILE or not ok:
+            return message("الملف لازم يكون PDF أو Word سليم، وأقل من 20 ميجا.", 400)
+        folder = Path(_config().data_dir) / "evidence"
+        folder.mkdir(exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+        file_name = f"{stamp}-{SAFE_NAME.sub('_', Path(upload.filename).name)[-80:]}"
+        (folder / file_name).write_bytes(data)
+    with knowledge.open_kb(_config().data_dir) as kb:
+        kb.execute("INSERT INTO evidence (kind, title, issuer, sector, valid_until, file_name, data_class,"
+                   " added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (kind, title, issuer, sector, valid_until, file_name, data_class, me.user_id, utc_now()))
+    flash(f"اتضاف «{title}» لخزنة الأدلة.", "info")
+    return redirect(url_for("knowledge.library") + "#evidence")
+
+
+@bp.get("/settings/ai")
+@login_required
+def ai_settings():
+    _owner()
+    settings = ai_provider.public_view(ai_provider.load(_config().data_dir))
+    return render_template("knowledge/ai.html", settings=settings, modes=ai_provider.MODE_LABELS,
+                           presets=ai_provider.PRESETS)
+
+
+@bp.post("/settings/ai")
+@state_change
+@login_required
+def save_ai_settings():
+    me = _owner()
+    row = db().execute("SELECT password_hash FROM users WHERE user_id = ?", (me.user_id,)).fetchone()
+    supplied = request.form.get("owner_password") or ""
+    if not (row and supplied and check_password_hash(row["password_hash"], supplied)):
+        flash("كلمة المرور غير صحيحة، ومفيش حاجة اتغيرت.", "error")
+        return redirect(url_for("knowledge.ai_settings"))
+    mode = request.form.get("mode", "none")
+    base_url = (request.form.get("base_url") or "").strip()
+    model = (request.form.get("model") or "").strip()
+    problem = ai_provider.validate(mode, base_url, model)
+    if problem:
+        flash(problem, "error")
+        return redirect(url_for("knowledge.ai_settings"))
+    current = ai_provider.load(_config().data_dir)
+    key = (request.form.get("api_key") or "").strip()
+    if mode != "cloud":
+        key = ""
+    elif not key and current.get("mode") == "cloud":
+        key = current.get("api_key", "")  # keep the stored key when the field is left empty
+    if mode == "cloud" and not key:
+        flash("المزود السحابي محتاج مفتاح API.", "error")
+        return redirect(url_for("knowledge.ai_settings"))
+    ai_provider.save(_config().data_dir, {"mode": mode, "base_url": base_url if mode != "none" else "",
+                                          "model": model if mode != "none" else "", "api_key": key,
+                                          "set_by": me.user_id, "set_at": utc_now()})
+    flash("اتحفظ اختيار مزود الذكاء الاصطناعي.", "info")
+    return redirect(url_for("knowledge.ai_settings"))
+
+
+@bp.post("/settings/ai/test")
+@state_change
+@login_required
+def test_ai():
+    _owner()
+    try:
+        flash(ai_provider.test(ai_provider.load(_config().data_dir)), "info")
+    except ai_provider.ProviderError as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("knowledge.ai_settings"))
+
+
+BOOKLET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(docx|pdf)$")
+
+
+def _booklet(name: str) -> Path | None:
+    exchange = Path(_config().exchange_dir).resolve()
+    if not BOOKLET_NAME.match(name or "") or ".." in name:
+        return None
+    candidate = exchange / name
+    if candidate.is_symlink() or not candidate.is_file() or candidate.resolve().parent != exchange:
+        return None
+    return candidate.resolve()
+
+
+def booklet_files() -> list[str]:
+    exchange = Path(_config().exchange_dir)
+    return sorted(p.name for p in exchange.iterdir()
+                  if p.is_file() and not p.is_symlink() and BOOKLET_NAME.match(p.name)) if exchange.is_dir() else []
+
+
+def saved_registers(tender_id: str) -> dict | None:
+    import json
+    path = Path(_config().data_dir) / "registers" / f"{tender_id}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+@bp.post("/tenders/<tender_id>/registers")
+@state_change
+@login_required
+def build_registers(tender_id):
+    """Booklet registers by Python only (no model, no cost)."""
+    import json
+
+    from . import booklet
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "run_review")
+    except AuthzError as exc:
+        return refused(exc)
+    path = _booklet(request.form.get("booklet", ""))
+    if path is None:
+        return message("اختار ملف كراسة أو معايير موجود.", 409)
+    try:
+        result = booklet.registers(path)
+    except Exception:  # noqa: BLE001 - a broken file must not break the page
+        return message("مقدرتش أقرا الملف ده. لو PDF ممسوح ضوئيًا محتاج OCR الأول.", 422)
+    result["source"] = path.name
+    result["built_at"] = utc_now()
+    folder = Path(_config().data_dir) / "registers"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{tender_id}.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    flash(f"اتبنت السجلات من {path.name}: {result['count_line']}", "info")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#matrix")
+
+
+@bp.post("/tenders/<tender_id>/marks")
+@state_change
+@login_required
+def save_marks(tender_id):
+    """The people's scores and statuses per criterion; the weighted score is computed by code."""
+    from . import booklet
+    check_tender_id(tender_id)
+    me = user()
+    try:
+        authorize(db(), me, tender_id, "run_review")
+    except AuthzError as exc:
+        return refused(exc)
+    regs = saved_registers(tender_id)
+    if regs is None:
+        return message("ابنِ السجلات الأول.", 409)
+    ids = [c["id"] for c in regs["criteria"]] + [g["id"] for g in regs["gates"]]
+    rows = []
+    for item_id in ids:
+        raw = (request.form.get(f"score-{item_id}") or "").strip()
+        status = request.form.get(f"status-{item_id}") or None
+        if raw and (not raw.isdigit() or int(raw) > 100):
+            return message("الدرجة من 0 لـ 100.", 400)
+        if status and status not in booklet.STATUS:
+            return message("الحالة مش معروفة.", 400)
+        if raw or status:
+            rows.append((tender_id, item_id, int(raw) if raw else None, status, me.user_id, utc_now()))
+    with knowledge.open_kb(_config().data_dir) as kb:
+        kb.executemany("INSERT OR REPLACE INTO marks (tender_id, item_id, score, status, marked_by, marked_at)"
+                       " VALUES (?, ?, ?, ?, ?, ?)", rows)
+    flash(f"اتحفظت {len(rows)} درجة/حالة، والدرجة الموزونة اتحسبت.", "info")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#matrix")
+
+
+def _docx_text(path: Path) -> str:
+    from docx import Document
+    doc = Document(str(path))
+    parts = [p.text for p in doc.paragraphs if p.text.strip()]
+    for table in doc.tables:
+        for r in table.rows:
+            parts.append(" | ".join(c.text.strip() for c in r.cells))
+    return "\n".join(parts)
+
+
+@bp.post("/tenders/<tender_id>/ai-summary")
+@state_change
+@login_required
+def ai_summary(tender_id):
+    check_tender_id(tender_id)
+    me = user()
+    config = _config()
+    try:
+        authorize(db(), me, tender_id, "run_review")
+    except AuthzError as exc:
+        return refused(exc)
+    settings = ai_provider.load(config.data_dir)
+    try:
+        rfp = resolve_rfp(Path(config.exchange_dir).resolve(), request.form.get("rfp_name", ""))
+    except Exception:  # noqa: BLE001 - the resolver raises several kinds; all mean "not usable"
+        return message("اختار ملف كراسة موجود.", 409)
+    try:
+        text = ai_provider.summarize_requirements(settings, _docx_text(rfp))
+    except ai_provider.ProviderError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#analysis")
+    with knowledge.open_kb(config.data_dir) as kb:
+        kb.execute("INSERT INTO ai_notes (tender_id, rfp_name, provider, model, text, created_by, created_at)"
+                   " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (tender_id, rfp.name, settings["mode"], settings["model"], text, me.user_id, utc_now()))
+    flash("اتعمل ملخص المتطلبات. راجعه قبل ما تعتمد عليه.", "info")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#analysis")

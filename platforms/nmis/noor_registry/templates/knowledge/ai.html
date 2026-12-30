@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}مزود الذكاء الاصطناعي — {{ identity.system_name }}{% endblock %}
+{% block crumb %}الإعدادات / مزود الذكاء{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>مزود الذكاء الاصطناعي</h1>
+    <p>اختار مين يشغّل الوكلاء اللي محتاجين نموذج. القواعد المحلية والقرارات البشرية هي السجل دايمًا، والذكاء بيقترح بس.</p>
+  </div>
+  <span class="state {% if settings.mode == 'none' %}state-proposed{% else %}state-approved{% endif %}">{{ settings.label }}</span>
+</div>
+
+<section class="panel" aria-labelledby="cur-h">
+  <div class="panel-head"><h2 id="cur-h">الاختيار الحالي</h2></div>
+  <dl class="facts">
+    <div><dt>النوع</dt><dd>{{ settings.label }}</dd></div>
+    {% if settings.mode != 'none' %}
+    <div><dt>عنوان الخدمة</dt><dd class="ltr">{{ settings.base_url }}</dd></div>
+    <div><dt>النموذج</dt><dd class="ltr">{{ settings.model }}</dd></div>
+    {% if settings.mode == 'cloud' %}<div><dt>المفتاح</dt><dd class="ltr">{{ 'محفوظ ' + settings.key_hint if settings.has_key else 'مش محفوظ' }}</dd></div>{% endif %}
+    {% endif %}
+  </dl>
+  {% if settings.mode != 'none' %}
+  <form method="post" action="{{ url_for('knowledge.test_ai') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <button type="submit" class="secondary">اختبر الاتصال</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="set-h">
+  <div class="panel-head"><h2 id="set-h">غيّر المزود</h2></div>
+  <ul class="hint">
+    <li><strong>محلي:</strong> LM Studio على <span class="ltr">http://127.0.0.1:1234/v1</span> أو Ollama على <span class="ltr">http://127.0.0.1:11434/v1</span>. الكراسة ما بتخرجش من الجهاز اللي شغّال عليه النور.</li>
+    <li><strong>سحابي:</strong> أي خدمة متوافقة مع OpenAI (OpenAI، OpenRouter، Anthropic) بمفتاح API. نص الكراسة بيتبعت للمزود، والتكلفة عليك عنده.</li>
+  </ul>
+  <form method="post" action="{{ url_for('knowledge.save_ai_settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="field-row">
+      <div class="field"><label for="ai-mode">النوع</label><select id="ai-mode" name="mode">{% for k, v in modes.items() %}<option value="{{ k }}" {% if k == settings.mode %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="ai-url">عنوان الخدمة</label><input id="ai-url" name="base_url" dir="ltr" value="{{ settings.base_url }}" placeholder="http://127.0.0.1:11434/v1" list="ai-presets" /><datalist id="ai-presets">{% for k, (m, u) in presets.items() %}<option value="{{ u }}">{{ k }}</option>{% endfor %}</datalist></div>
+      <div class="field"><label for="ai-model">النموذج</label><input id="ai-model" name="model" dir="ltr" value="{{ settings.model }}" placeholder="qwen2.5:14b" /></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="ai-key">مفتاح API (للسحابي بس)</label><input id="ai-key" name="api_key" type="password" autocomplete="off" dir="ltr" placeholder="{{ 'سيبه فاضي علشان يفضل المحفوظ' if settings.has_key else '' }}" /></div>
+      <div class="field"><label for="ai-pw">كلمة مرورك للتأكيد</label><input id="ai-pw" name="owner_password" type="password" autocomplete="current-password" required /></div>
+    </div>
+    <button type="submit">احفظ</button>
+  </form>
+</section>
+{% endblock %}

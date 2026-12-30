@@ -80,15 +80,17 @@ def upload_rfp(tender_id):
     except AuthzError as exc:
         return refused(exc)
     upload = request.files.get("rfp")
-    if upload is None or not (upload.filename or "").lower().endswith(".docx"):
-        return message("اختار ملف كراسة بصيغة Word (.docx).", 400)
+    name = (upload.filename or "").lower() if upload is not None else ""
+    if not (name.endswith(".docx") or name.endswith(".pdf")):
+        return message("اختار ملف الكراسة أو معايير التقييم بصيغة Word (.docx) أو PDF.", 400)
     data = upload.stream.read(MAX_RFP_BYTES + 1)
     if len(data) > MAX_RFP_BYTES:
         return message("الملف أكبر من 20 ميجا.", 400)
-    if not data.startswith(b"PK\x03\x04"):
-        return message("الملف ده مش ملف Word سليم (.docx).", 400)
+    is_pdf = name.endswith(".pdf")
+    if not data.startswith(b"%PDF" if is_pdf else b"PK\x03\x04"):
+        return message("الملف ده مش سليم بالصيغة المكتوبة في اسمه.", 400)
     exchange = Path(config.exchange_dir).resolve()
-    target = exchange / f"{tender_id}-rfp.docx"
+    target = exchange / (f"{tender_id}-criteria.pdf" if is_pdf else f"{tender_id}-rfp.docx")
     tmp = exchange / f".{tender_id}-rfp.uploading"
     tmp.write_bytes(data)
     tmp.replace(target)

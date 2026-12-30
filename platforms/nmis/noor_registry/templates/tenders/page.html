@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_crew.html" import crew_list %}
 {% block title %}{{ tender.title }} — {{ identity.system_name }}{% endblock %}
 {% block content %}
 <article>
@@ -67,15 +68,51 @@
       </form>
       <form method="post" enctype="multipart/form-data" action="{{ url_for('analysis.upload_rfp', tender_id=tender.tender_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-        <div class="field"><label for="rfp-upload">ارفع كراسة جديدة (.docx)</label><input id="rfp-upload" type="file" name="rfp" accept=".docx" required /><p class="hint">حد أقصى 20 ميجا.</p></div>
+        <div class="field"><label for="rfp-upload">ارفع الكراسة (.docx) أو معايير التقييم (.pdf)</label><input id="rfp-upload" type="file" name="rfp" accept=".docx,.pdf" required /><p class="hint">حد أقصى 20 ميجا.</p></div>
         <button type="submit" class="secondary">ارفع الكراسة</button>
       </form>
     </div>
     {% elif tender.status != 'accepted' %}<p class="hint">التحليل بيتفتح بعد قبول المنافسة.</p>{% endif %}
   </section>
 
+  <section class="panel" aria-labelledby="ai-h">
+    <div class="panel-head"><h2 id="ai-h">ملخص المتطلبات وأسئلة الاستيضاح</h2><span class="muted">ندى وعمر</span></div>
+    {% if ai_notes %}{% for n in ai_notes[:1] %}
+    <p class="muted">اقتراح آلي من <span class="ltr">{{ n.model }}</span> على <span class="ltr">{{ n.rfp_name }}</span> ({{ n.created_at[:16] }}). راجعه قبل ما تعتمد عليه.</p>
+    <div class="ai-note">{{ n.text }}</div>
+    {% endfor %}{% endif %}
+    {% if can_review and rfp_files %}
+    <form class="inline-form" method="post" action="{{ url_for('knowledge.ai_summary', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="ai-rfp">الكراسة</label><select id="ai-rfp" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></div>
+      <button type="submit" class="secondary" {% if ai.mode == 'none' %}disabled{% endif %}>لخّص المتطلبات بالذكاء الاصطناعي</button>
+    </form>
+    {% if ai.mode == 'none' %}<p class="hint">فعّل مزود الذكاء من الإعدادات الأول. {% if current_user.kind == 'proposal_manager' %}<a href="{{ url_for('knowledge.ai_settings') }}">افتح الإعدادات</a>{% endif %}</p>
+    {% elif ai.mode == 'cloud' %}<p class="hint">المزود سحابي: نص الكراسة هيتبعت له.</p>{% endif %}
+    {% endif %}
+    <h3 class="mt">أسئلة استيضاح مقترحة للجهة</h3>
+    {% if questions %}<ol>{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ol>
+    <p class="hint">ابعتها قبل آخر موعد للاستفسارات على اعتماد. مسودة، وانت اللي بتقرر.</p>
+    {% else %}<p class="muted">مفيش أسئلة لسه. بتظهر بعد التحليل والمراجعة.</p>{% endif %}
+  </section>
+
   <section class="panel stage-section" id="decision" aria-labelledby="decide-h">
     <div class="panel-head"><h2 id="decide-h">قرار المنافسة والمهام</h2><span class="muted">NMIS</span></div>
+    <div class="grid-2">
+      <div class="criterion{% if gng.score < 45 %} gate{% endif %}" aria-labelledby="gng-h">
+        <h3 id="gng-h">ندخلها؟ <span class="chip">{{ gng.verdict }}</span></h3>
+        <p><strong>{{ gng.score }}</strong> من 100 <span class="muted">(تقدير أولي، والقرار ليك)</span></p>
+        <meter class="score" min="0" max="100" low="45" high="70" optimum="90" value="{{ gng.score }}">{{ gng.score }}</meter>
+        <ul>{% for pts, out_of, why in gng.factors %}<li>{{ why }} <span class="muted ltr">{{ pts }}/{{ out_of }}</span></li>{% endfor %}</ul>
+      </div>
+      <div class="criterion{% if assets.missing or assets.expiring %} gate{% endif %}">
+        <h3>مستندات الشركة للتقديم</h3>
+        {% if not assets.missing and not assets.expiring %}<p>كل المستندات الثابتة موجودة وسارية لحد موعد الإغلاق.</p>{% endif %}
+        {% if assets.missing %}<p>ناقص من المكتبة: {{ assets.missing | join('، ') }}</p>{% endif %}
+        {% if assets.expiring %}<p>هتنتهي قبل موعد الإغلاق:</p><ul>{% for e in assets.expiring %}<li>{{ e.title }} <span class="ltr">({{ e.valid_until }})</span></li>{% endfor %}</ul>{% endif %}
+        <p><a href="{{ url_for('knowledge.library') }}#evidence">افتح مكتبة الأصول</a></p>
+      </div>
+    </div>
     {% if can_decide %}
     <div class="grid-2">
       <form method="post" action="{{ url_for('approval.accept', tender_id=tender.tender_id) }}">
@@ -119,6 +156,20 @@
     {% if versions %}
     <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong><span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span></li>{% endfor %}</ul>
     {% else %}<p class="muted">لا إصدارات بعد.</p>{% endif %}
+    {% if plan %}
+    <details open><summary><strong>خطة الأنشطة من سجل الأكواد ({{ plan | length }} نشاط)</strong></summary>
+      <ol>{% for a in plan %}<li><span class="ltr">{{ a.code_id }}</span> — {{ a.name }}{% if a.dependencies %} <span class="muted">(بعد: <span class="ltr">{{ a.dependencies | join(', ') }}</span>)</span>{% endif %}</li>{% endfor %}</ol>
+      {% if plan_codes %}<p class="hint">أكواد البناء المتاحة من الخطة: <span class="ltr">{{ plan_codes | join(',') }}</span></p>{% endif %}
+    </details>
+    {% else %}<p class="hint">سجل أكواد ATPAS مش محمّل على السيرفر ده، فالأنشطة جاية من تحليل الكراسة بس.</p>{% endif %}
+    {% if standards %}
+    <h3 class="mt">المعايير المرجعية لنوع المشروع</h3>
+    <div class="table-wrap"><table><thead><tr><th scope="col">القطاع</th><th scope="col">المعايير</th></tr></thead>
+      <tbody>{% for label, items in standards %}<tr><td>{{ label }}</td><td class="ltr">{{ items | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
+    <p class="hint">المصدر: {{ standards_source }}. الإصدارات والبنود من الكراسة نفسها.</p>
+    {% endif %}
+    <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>
+    <p>مشاريع مماثلة: {{ assets.projects | length }} · سير ذاتية في التخصص: {{ assets.cvs | length }}</p>
     {% if can_build %}
     <form method="post" action="{{ url_for('build.build', tender_id=tender.tender_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -130,6 +181,63 @@
       <button type="submit">ابنِ العرض الفني</button>
     </form>
     {% elif tender.status != 'accepted' %}<p class="hint">البناء بيتفتح بعد قبول المنافسة.</p>{% endif %}
+  </section>
+
+  <section class="panel" id="matrix" aria-labelledby="matrix-h">
+    <div class="panel-head"><h2 id="matrix-h">مصفوفة التقييم والمطابقة</h2><span class="muted">ندى تستخرج بأكواد Python، والدرجة الموزونة بالكود، والحكم ليكم</span></div>
+    {% if can_review and matrix.files %}
+    <form class="inline-form" method="post" action="{{ url_for('knowledge.build_registers', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="bk">ملف الكراسة أو معايير التقييم</label><select id="bk" name="booklet" dir="ltr">{% for n in matrix.files %}<option value="{{ n }}" {% if matrix.regs and matrix.regs.source == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+      <button type="submit" class="secondary">ابنِ السجلات (بدون تكلفة)</button>
+    </form>
+    <p class="hint">بتقرأ Word وPDF عربي. ارفع ملف المعايير PDF من قسم تحليل الكراسة.</p>
+    {% endif %}
+    {% if matrix.regs %}{% set r = matrix.regs %}{% set sh = matrix.sheet %}
+    <div class="metrics">
+      <div class="metric"><strong>{{ sh.weighted }}</strong><span>الدرجة الموزونة من {{ r.weight_total | round(0) | int }}</span></div>
+      <div class="metric"><strong>{{ sh.at_risk }}</strong><span>درجة معرّضة للخطر</span></div>
+      <div class="metric"><strong>{{ r.passing_mark or '—' }}</strong><span>الحد الأدنى للنجاح الفني</span></div>
+      <div class="metric"><strong>{{ sh.failing_gates | length }}</strong><span>شرط عبور في خطر</span></div>
+    </div>
+    <p>{{ r.count_line }}</p>
+    {% if r.weight_map %}<p class="evidence">{{ r.weight_map }}</p>{% endif %}
+    {% if r.split %}<p class="hint">{{ r.split }}</p>{% endif %}
+    {% for n in r.notes %}<p class="warning">{{ n }}</p>{% endfor %}
+    <p class="hint">من <span class="ltr">{{ r.source }}</span> · قرابة {{ r.est_tokens }} توكن لو اتبعت لنموذج، والاستخراج ده اتعمل من غيره.</p>
+    {% if sh.recover_first %}<p><strong>أرخص درجات تسترجعها:</strong> {% for c in sh.recover_first %}{{ c.name[:50] }} ({{ c.at_risk }}){% if not loop.last %}، {% endif %}{% endfor %}</p>{% endif %}
+    <form method="post" action="{{ url_for('knowledge.save_marks', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if sh.gates %}<h3 class="mt">شروط العبور</h3>
+      <div class="criteria">{% for g in sh.gates %}
+        <div class="criterion gate"><p><span class="ltr">{{ g.id }}</span> · {{ g.name }}</p>
+          <label for="st-{{ g.id }}" class="visually-hidden">حالة {{ g.id }}</label><select id="st-{{ g.id }}" name="status-{{ g.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if g.status == k %}selected{% endif %}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
+      {% endfor %}</div>{% endif %}
+      <h3 class="mt">المعايير المرجّحة</h3>
+      <div class="criteria">{% for c in sh.rows %}
+        <div class="criterion"><p class="muted">{% if c.group %}{{ c.group }} · {% endif %}<span class="ltr">{{ c.id }}</span> · الوزن {{ c.weight | round(1) }}</p>
+          <p>{{ c.name }}</p>
+          <meter class="score" min="0" max="100" low="50" high="75" optimum="100" value="{{ c.score or 0 }}">{{ c.score or 0 }}</meter>
+          <div class="field-row">
+            <div class="field"><label for="sc-{{ c.id }}">الدرجة 0 لـ 100</label><input id="sc-{{ c.id }}" name="score-{{ c.id }}" inputmode="numeric" maxlength="3" value="{{ c.score if c.score is not none else '' }}" /></div>
+            <div class="field"><label for="st-{{ c.id }}">الحكم</label><select id="st-{{ c.id }}" name="status-{{ c.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if c.status == k %}selected{% endif %}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
+          </div>
+          <p class="hint">معرّض للخطر: {{ c.at_risk }}</p>
+        </div>
+      {% endfor %}</div>
+      {% if can_review %}<button type="submit" class="mt">احفظ الدرجات</button>{% endif %}
+    </form>
+    {% if r.requirements %}
+    <details class="mt"><summary><strong>سجل المتطلبات ({{ r.requirements | length }})</strong></summary>
+      <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">النوع</th><th scope="col">المتطلب</th><th scope="col">الموضع</th><th scope="col">المعيار</th></tr></thead>
+        <tbody>{% for q in r.requirements[:80] %}<tr><td class="ltr">{{ q.id }}</td><td>{{ q.type }}</td><td>{{ q.text }}</td><td>{{ q.loc }}</td><td class="ltr">{{ q.criterion }}</td></tr>{% endfor %}</tbody></table></div>
+    </details>{% endif %}
+    {% if r.boq %}
+    <details><summary><strong>سجل بنود جدول الكميات ({{ r.boq | length }})</strong></summary>
+      <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">البند</th><th scope="col">الوصف</th><th scope="col">الوحدة</th><th scope="col">الكمية</th></tr></thead>
+        <tbody>{% for b in r.boq[:120] %}<tr><td class="ltr">{{ b.id }}</td><td class="ltr">{{ b.item_no }}</td><td>{{ b.description }}</td><td>{{ b.unit }}</td><td class="ltr">{{ b.qty }}</td></tr>{% endfor %}</tbody></table></div>
+    </details>{% endif %}
+    {% elif not matrix.files %}<p class="muted">ارفع الكراسة أو ملف معايير التقييم الأول.</p>{% endif %}
   </section>
 
   <section class="panel stage-section" id="review" aria-labelledby="reports-h">
@@ -147,6 +255,16 @@
     </form>
     {% endif %}
 
+    {% if review_findings %}
+    <h3 class="mt">أحكام المراجعة</h3>
+    {% for f in review_findings %}
+    <div class="finding-card v-{{ f.result }}">
+      <div class="gap-head"><strong>{{ f.criterion_id }}</strong><span class="chip">{{ verdict_ar.get(f.result, f.result) }}</span></div>
+      <p>{{ f.message }}</p>
+      {% if lessons.get(f.criterion_id) and lessons[f.criterion_id].tenders > 1 %}<p class="hint">اتكررت في {{ lessons[f.criterion_id].tenders }} منافسات قبل كده.</p>{% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
     <h3 id="gaps-h" class="mt">الثغرات</h3>
     {% if gaps %}
     <ul class="gap-list">
@@ -173,6 +291,23 @@
       {% endfor %}
     </ul>
     {% else %}<p class="muted">لا ثغرات بعد.</p>{% endif %}
+  </section>
+
+  <section class="panel" id="outcome" aria-labelledby="outcome-h">
+    <div class="panel-head"><h2 id="outcome-h">نتيجة الترسية</h2><span class="muted">علشان المنصة تتعلم من كل عطاء</span></div>
+    {% if outcome %}<p>{{ outcome_labels[outcome.result] }}{% if outcome.winner %} · الفائز: {{ outcome.winner }}{% endif %}{% if outcome.our_rank %} · ترتيبنا: {{ outcome.our_rank }}{% endif %}</p>{% if outcome.lesson %}<p class="evidence">{{ outcome.lesson }}</p>{% endif %}{% endif %}
+    {% if current_user.kind == 'proposal_manager' %}
+    <form method="post" action="{{ url_for('knowledge.record_outcome', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field-row">
+        <div class="field"><label for="o-res">النتيجة</label><select id="o-res" name="result">{% for k, v in outcome_labels.items() %}<option value="{{ k }}" {% if outcome and outcome.result == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="o-win">الفائز (لو معروف)</label><input id="o-win" name="winner" maxlength="200" value="{{ outcome.winner if outcome and outcome.winner else '' }}" /></div>
+        <div class="field"><label for="o-rank">ترتيبنا</label><input id="o-rank" name="our_rank" inputmode="numeric" maxlength="3" value="{{ outcome.our_rank if outcome and outcome.our_rank else '' }}" /></div>
+      </div>
+      <div class="field"><label for="o-lesson">اتعلمنا إيه؟</label><textarea id="o-lesson" name="lesson" rows="2" maxlength="2000">{{ outcome.lesson if outcome and outcome.lesson else '' }}</textarea></div>
+      <button type="submit" class="secondary">سجّل النتيجة</button>
+    </form>
+    {% endif %}
   </section>
 
   <section class="panel" id="log" aria-labelledby="decisions-h">

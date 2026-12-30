@@ -1,0 +1,38 @@
+# Noor suite: new separate project; joins, changes or restarts no other service.
+# network_mode host + app bind 127.0.0.1:5310 = reachable only from the server itself.
+# Hostinger's Docker manager does not build images, so the stock python image fetches the
+# pinned commit of jou1182/noor-suite (public) once into the volume, then runs as uid 10001.
+name: noor-suite
+services:
+  noor-home:
+    image: python:3.12-slim
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - noor-data:/data
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        export HOME=/tmp PIP_NO_CACHE_DIR=1
+        REF=3bcfcf4b21cce4cb65477cfa7f9e75df13d1ab83
+        APP=/data/app/$$REF
+        mkdir -p /data/app
+        if [ ! -f $$APP/.ready ]; then
+          rm -rf $$APP.tmp && mkdir -p $$APP.tmp
+          python -c "import io,sys,tarfile,urllib.request; d=urllib.request.urlopen('https://codeload.github.com/jou1182/noor-suite/tar.gz/'+sys.argv[1],timeout=120).read(); tarfile.open(fileobj=io.BytesIO(d)).extractall(sys.argv[2], filter='data')" $$REF $$APP.tmp
+          rm -rf $$APP && mv $$APP.tmp/noor-suite-$$REF $$APP && rm -rf $$APP.tmp
+          pip install --disable-pip-version-check -q --root-user-action=ignore --target $$APP/site flask jsonschema python-docx cryptography==50.0.2
+          touch $$APP/.ready
+        fi
+        chown -R 10001:10001 /data
+        export PYTHONPATH=$$APP/tests/support/no_network:$$APP/packages/noor_contracts:$$APP/platforms/nmis:$$APP/packages/noor_identity:$$APP/packages/noor_sso/python:$$APP/packages/noor_runtime:$$APP/site
+        export NOOR_NETGUARD=1 NOOR_ROOT=$$APP NOOR_DEPLOY_DATA=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
+        exec setpriv --reuid=10001 --regid=10001 --clear-groups sh $$APP/deploy/entrypoint.sh
+volumes:
+  noor-data:

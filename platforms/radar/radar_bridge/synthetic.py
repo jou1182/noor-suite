@@ -28,8 +28,8 @@ def create(path: Path) -> Path:
             " fee INTEGER NOT NULL DEFAULT 0, region TEXT NOT NULL DEFAULT '', deadline TEXT NOT NULL,"
             " tender_number TEXT NOT NULL DEFAULT '', etimad_url TEXT NOT NULL DEFAULT '',"
             " first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)")
-        conn.execute(f"CREATE TABLE {MARKER_TABLE} (note TEXT NOT NULL)")
-        conn.execute(f"INSERT INTO {MARKER_TABLE} VALUES ('invented values only — Noor sample')")
+        conn.execute("CREATE TABLE noor_synthetic_marker (note TEXT NOT NULL)")
+        conn.execute("INSERT INTO noor_synthetic_marker VALUES (?)", ("invented values only — Noor sample",))
         for ref, title, agency, deadline, seen, number in ROWS:
             conn.execute("INSERT INTO tenders (reference, title, agency, deadline, tender_number,"
                          " first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",

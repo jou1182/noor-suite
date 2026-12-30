@@ -11,7 +11,7 @@ def test_edition_is_fixed(monkeypatch):
     monkeypatch.setenv('NOOR_EDITION', 'cloud')
     from noor_runtime import edition
     importlib.reload(edition)
-    assert edition.NOOR_EDITION == 'hackathon'
+    assert edition.NOOR_EDITION == 'personal'
 
 
 @pytest.mark.parametrize('value', ['https://example.com/api', '192.0.2.1', '0.0.0.0', 'evil.localhost.example'])

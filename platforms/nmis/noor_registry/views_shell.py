@@ -27,22 +27,83 @@ def _platforms() -> list[dict]:
 
 
 def home():
-    return render_template("shell/home.html", platforms=_platforms(), active_id=None)
+    from . import pipeline
+    from .app import get_db
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM tenders ORDER BY created_at DESC LIMIT 8").fetchall()
+    return render_template("shell/home.html", platforms=_platforms(), active_id=None,
+                           stages=pipeline.STAGES, future=pipeline.FUTURE,
+                           counts=pipeline.stage_counts(conn), count_label=pipeline.COUNT_LABEL,
+                           tenders=pipeline.decorate(conn, rows))
 
 
 @bp.get("/platform/<platform_id>")
 @login_required
 def platform(platform_id: str):
+    from . import pipeline
+    from .app import get_db
+    from .platforms_registry import BROWSER_ORIGINS, ORDER
     platforms = _platforms()
     selected = next((item for item in platforms if item["id"] == platform_id), None)
     if selected is None:
         abort(404)
-    from .platforms_registry import BROWSER_ORIGINS
+    stage = pipeline.STAGES[ORDER.index(platform_id)]
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM tenders ORDER BY created_at DESC LIMIT 100").fetchall()
+    tenders = pipeline.decorate(conn, rows)
+    extra = {}
+    if stage.id == "radar":
+        extra["radar_rows"], extra["radar_configured"] = _radar_rows()
+    elif stage.id == "atpas":
+        extra["library"] = _activity_library()
+    elif stage.id == "jouready":
+        extra["reports"] = conn.execute(
+            "SELECT r.report_id, r.tender_id, r.proposal_version, r.approval_state, t.title,"
+            " (SELECT COUNT(*) FROM gap_proposals g WHERE g.report_id = r.report_id) AS gaps,"
+            " (SELECT COUNT(*) FROM gap_proposals g WHERE g.report_id = r.report_id AND g.state = 'pending') AS pending"
+            " FROM review_reports r JOIN tenders t ON t.tender_id = r.tender_id"
+            " ORDER BY r.rowid DESC LIMIT 50").fetchall()
     frame_src = entry_url(platform_id)
-    return render_template("shell/platform.html", platforms=platforms,
-                           selected=selected, active_id=platform_id,
+    return render_template("shell/platform.html", platforms=platforms, selected=selected,
+                           active_id=platform_id, stage=stage, stages=pipeline.STAGES,
+                           tenders=tenders, state_word=pipeline.STATE_WORD,
                            frame_src=frame_src,
-                           frame_origin=BROWSER_ORIGINS.get(platform_id) if frame_src else None)
+                           frame_origin=BROWSER_ORIGINS.get(platform_id) if frame_src else None,
+                           **extra)
+
+
+def _radar_rows():
+    import sqlite3
+
+    from .views_radar import _radar_db
+    path = _radar_db()
+    if path is None:
+        return [], False
+    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        return conn.execute("SELECT reference, title, agency, deadline FROM tenders WHERE active = 1"
+                            " ORDER BY deadline LIMIT 50").fetchall(), True
+    except sqlite3.Error:
+        return [], True
+    finally:
+        conn.close()
+
+
+def _activity_library() -> list[dict]:
+    import json
+    import os
+    from pathlib import Path
+    folder = os.environ.get("NOOR_ATPAS_CONTENT_DIR")
+    path = Path(folder) / "activities.json" if folder else None
+    if path is None or not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [{"code": code, "title": item.get("title", ""), "licensed": bool(item.get("licensed")),
+             "paragraphs": len(item.get("paragraphs", []))} for code, item in sorted(data.items())]
 
 
 def entry_url(platform_id: str) -> str | None:

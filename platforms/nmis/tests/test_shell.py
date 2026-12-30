@@ -62,8 +62,7 @@ def test_home_has_fixed_buttons_and_badges(client_for):
     for name in ("المنافسات", "استيراد", "إدخال يدوي"):
         assert name in html
     for phrase in ("لم يُقَس بعد", "XER ومونت كارلو مؤجلان", "حكم النموذج المحلي غير مفعّل",
-                   "فحص إحالات SBC المحدود", "ثلاث وحدات إلى خمس", "تأكيد المرشدين لم يُحسم بعد",
-                   "جاهزة للبيع", "وضع المزود"):
+                   "فحص إحالات SBC المحدود", "data_class", "وضع المزود"):
         assert phrase in html
     assert html.count("نتيجة قائمة FR-010") >= 5
 

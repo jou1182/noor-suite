@@ -56,10 +56,12 @@ def _allowed(conn, tender_id: str, action: str) -> bool:
 @login_required
 def list_tenders():
     rows = db().execute("SELECT * FROM tenders ORDER BY created_at DESC, tender_id DESC").fetchall()
+    from . import pipeline
+    conn = db()
     tenders = [{"row": row, "status": STATUS_LABELS.get(row["status"], row["status"]),
                 "missing": [FIELD_LABELS.get(f, f) for f in _missing(row)],
-                "source": _source(row)} for row in rows]
-    return render_template("tenders/list.html", tenders=tenders)
+                "source": _source(row), **pipeline.decorate(conn, [row])[0]} for row in rows]
+    return render_template("tenders/list.html", tenders=tenders, stages=pipeline.STAGES)
 
 
 def _latest_analysis(tender_id):
@@ -118,4 +120,33 @@ def tender_page(tender_id):
         or ",".join(s["code"] for s in ((_latest_analysis(tender_id) or {}).get("result", {})
                                          .get("suggested_activities", []))),
     }
+    from . import pipeline
+    progress = pipeline.tender_progress(conn, row)
+    context.update({
+        "progress": progress, "stages": pipeline.STAGES, "state_word": pipeline.STATE_WORD,
+        "next_step": pipeline.summary(progress), "deadline": pipeline.deadline(row["closing_at"]),
+        "rfp_files": _rfp_files(), "project_type_labels": PROJECT_TYPE_AR,
+    })
     return render_template("tenders/page.html", **context)
+
+
+PROJECT_TYPE_AR = {"water_network": "شبكة مياه", "sewer_network": "شبكة صرف صحي",
+                   "storm_network": "شبكة تصريف أمطار", "roads": "طرق", "buildings": "مباني"}
+
+
+def _rfp_files() -> list[str]:
+    from pathlib import Path
+
+    from flask import current_app
+
+    from .registry import RegistryError
+    from .views_review import resolve_rfp
+    exchange = Path(current_app.config["NOOR_CONFIG"].exchange_dir).resolve()
+    names = []
+    for entry in sorted(exchange.glob("*.docx")):
+        try:
+            resolve_rfp(exchange, entry.name)
+        except (RegistryError, OSError):
+            continue
+        names.append(entry.name)
+    return names

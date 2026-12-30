@@ -5,59 +5,48 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}{{ identity.system_name }}{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('shell.identity_asset', name='build/noor-tokens.css') }}" />
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='noor.css') }}"
-    />
+    <link rel="stylesheet" href="{{ url_for('static', filename='noor.css') }}" />
   </head>
   <body>
     <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
-    <p class="synthetic-banner" role="note">
-      نسخة عرض: كل البيانات هنا مصطنعة لأغراض العرض.
-    </p>
-    <header class="site">
-      <a class="brand" href="{{ url_for('home') }}" aria-label="{{ identity.system_name }}">{% if identity.logo_ok %}<img src="{{ url_for('shell.identity_asset', name=identity.logo) }}" alt="{{ identity.system_name }}" />{% else %}{{ identity.short_name }}{% endif %}</a>
-      <nav class="site" aria-label="التنقل الرئيسي">
+    <header class="appbar">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="{{ identity.system_name }}">{% if identity.logo_ok %}<img src="{{ url_for('shell.identity_asset', name=identity.logo) }}" alt="{{ identity.system_name }}" />{% else %}{% include "_mark.html" %}<span>{{ identity.short_name }}</span>{% endif %}</a>
+      {% if current_user %}
+      {% set here = request.endpoint or '' %}
+      <nav class="appnav" aria-label="التنقل الرئيسي">
         <ul>
-          <li><a href="{{ url_for('home') }}">البيت</a></li>
-          {% if current_user %}
-          <li><a href="{{ url_for('radar.radar_list') }}">الرادار</a></li>
-          <li><a href="{{ url_for('tenders.list_tenders') }}">المنافسات</a></li>
-          <li>
-            <span class="visually-hidden">الحساب الحالي:</span>
-            <span>{{ current_user.display_name }}</span>
-          </li>
-          {% if current_user.kind != 'viewer' %}
-          <li><a href="{{ url_for('account.password_form') }}">كلمة المرور</a></li>
-          {% endif %}
-          <li>
-            <form method="post" action="{{ url_for('logout') }}">
-              <input
-                type="hidden"
-                name="csrf_token"
-                value="{{ csrf_token() }}"
-              />
-              <button type="submit">خروج</button>
-            </form>
-          </li>
+          <li><a href="{{ url_for('home') }}" {% if here == 'home' %}aria-current="page"{% endif %}>الرئيسية</a></li>
+          <li><a href="{{ url_for('radar.radar_list') }}" {% if here.startswith('radar.') %}aria-current="page"{% endif %}>الرادار</a></li>
+          <li><a href="{{ url_for('tenders.list_tenders') }}" {% if here.startswith('tenders.') %}aria-current="page"{% endif %}>المنافسات</a></li>
+          {% if current_user.kind == 'proposal_manager' %}
+          <li><a href="{{ url_for('owner.setup') }}" {% if here.startswith('owner.') %}aria-current="page"{% endif %}>إعداد المالك</a></li>
           {% endif %}
         </ul>
       </nav>
+      <div class="account">
+        <span class="edition-pill" title="البيانات الحالية تجريبية">نسخة شخصية · بيانات تجريبية</span>
+        <span class="who"><span class="visually-hidden">الحساب الحالي:</span>{{ current_user.display_name }}</span>
+        {% if current_user.kind != 'viewer' %}<a href="{{ url_for('account.password_form') }}">كلمة المرور</a>{% endif %}
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit">خروج</button>
+        </form>
+      </div>
+      {% else %}
+      <span class="edition-pill">نسخة شخصية · بيانات تجريبية</span>
+      {% endif %}
     </header>
     <main id="main" tabindex="-1">
-      {% with messages = get_flashed_messages() %} {% if messages %}
-      <div role="status" aria-live="polite">
-        {% for message in messages %}
-        <p>{{ message }}</p>
-        {% endfor %}
-      </div>
-      {% endif %} {% endwith %} {% block content %}{% endblock %}
+      {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
+      <ul class="flash" role="status" aria-live="polite">
+        {% for category, message in messages %}<li class="{{ category }}">{{ message }}</li>{% endfor %}
+      </ul>
+      {% endif %}{% endwith %}
+      {% block content %}{% endblock %}
     </main>
     <footer class="site">
-      <p>{{ identity.company_name }} — كيان افتراضي للعرض</p>
-      <p>
-        الختم في هذه المنظومة تحقق من سلامة الملفات، ليس توقيعًا ولا إثبات هوية.
-      </p>
+      <p>{{ identity.system_name }} · {{ identity.company_name }} (كيان افتراضي للعرض)</p>
+      <p>الختم هنا تحقق من سلامة الملفات، مش توقيع ولا إثبات هوية.</p>
     </footer>
   </body>
 </html>

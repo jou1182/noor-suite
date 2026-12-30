@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}إعداد المالك — {{ identity.system_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>إعداد المالك</h1>
+    <p>الصلاحيات اللي محتاجها علشان المسار يشتغل كله. كل خطوة بتطلب كلمة مرورك، وبتتسجل كقرار باسمك في سجل الاعتمادات (الدستور 3.1.0).</p>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="c-h">
+  <div class="panel-head"><h2 id="c-h">إنشاء المنافسات</h2>
+    {% if has_creation %}<span class="state state-approved">مفعّلة</span>{% else %}<span class="state state-proposed">مش مفعّلة</span>{% endif %}</div>
+  <p>بتسمح لحسابك تضيف منافسات من الرادار أو يدويًا أو بالاستيراد.</p>
+  {% if not has_creation %}
+  <form class="inline-form" method="post" action="{{ url_for('owner.grant_creation') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="pw-c">كلمة مرورك للتأكيد</label><input id="pw-c" name="owner_password" type="password" autocomplete="current-password" required></div>
+    <button type="submit">فعّل إنشاء المنافسات</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="r-h">
+  <div class="panel-head"><h2 id="r-h">معتمد المراجعة</h2>
+    {% if approver and approver.enabled %}<span class="state state-approved">مفعّل · {{ approver.operator_label }}</span>{% else %}<span class="state state-proposed">مش مفعّل</span>{% endif %}</div>
+  <p>الشخص اللي بيعتمد أحكام الثغرات في تقارير المراجعة. فصل الأدوار مقصود: مدير العروض ما بيعتمدش مراجعة شغله.</p>
+  {% if approver %}
+  <form method="post" action="{{ url_for('owner.enable_review_approver') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <div class="field"><label for="op">اسم الشخص المعتمِد</label><input id="op" name="operator_label" type="text" maxlength="60" value="{{ approver.operator_label or '' }}" required></div>
+      <div class="field"><label for="np">كلمة مرور حسابه (<span class="ltr">{{ approver.user_id }}</span>)</label><input id="np" name="new_password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></div>
+      <div class="field"><label for="cp">تأكيدها</label><input id="cp" name="confirm_password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></div>
+      <div class="field"><label for="pw-r">كلمة مرورك للتأكيد</label><input id="pw-r" name="owner_password" type="password" autocomplete="current-password" required></div>
+    </div>
+    <button type="submit">{% if approver.enabled %}حدّث بيانات المعتمد{% else %}فعّل معتمد المراجعة{% endif %}</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if approver and approver.enabled %}
+<section class="panel" aria-labelledby="a-h">
+  <div class="panel-head"><h2 id="a-h">المنافسات اللي يعتمد مراجعتها</h2></div>
+  {% if tenders %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المنافسة</th><th scope="col">الحالة</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
+    <tbody>{% for t in tenders %}<tr><td>{{ t.title }}<span class="next-step ltr">{{ t.tender_id }}</span></td>
+      <td>{% if t.tender_id in assigned %}<span class="state state-approved">معاه</span>{% else %}<span class="muted">لأ</span>{% endif %}</td>
+      <td>{% if t.tender_id not in assigned %}<form class="inline-form" method="post" action="{{ url_for('owner.assign_review_approver') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tender_id" value="{{ t.tender_id }}"><div class="field"><label for="pw-{{ t.tender_id }}" class="visually-hidden">كلمة مرورك</label><input id="pw-{{ t.tender_id }}" name="owner_password" type="password" placeholder="كلمة مرورك" autocomplete="current-password" required></div><button type="submit" class="secondary">ادّيله المنافسة</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">لسه مفيش منافسات.</div>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

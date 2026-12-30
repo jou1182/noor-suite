@@ -1,28 +1,29 @@
-{% extends "base.html" %} {% block title %}الرادار — NMIS{% endblock %} {% block content %}
-<section>
-  <h1>الرادار: منافسات مرصودة</h1>
-  <p>قراءة فقط من نسخة قاعدة الرادار. الإرسال يكتب ملف تبادل، والمنافسة تدخل «مرشَّحة» بعد استيرادك لها.</p>
+{% extends "base.html" %}
+{% block title %}الرادار — {{ identity.system_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>الرادار</h1>
+    <p>منافسات مرصودة من اعتماد (نسخة قراءة فقط). «أضفها للسجل» بتدخّلها السجل مرشَّحة على طول.</p>
+  </div>
+</div>
+<section class="panel">
   {% if not configured %}
-  <p role="status">قاعدة الرادار غير مضبوطة على هذا الجهاز.</p>
+  <div class="empty" role="status">قاعدة الرادار غير مضبوطة على هذا الجهاز.</div>
   {% elif rows %}
-  <table>
-    <thead><tr><th scope="col">المرجع</th><th scope="col">العنوان</th><th scope="col">الجهة</th><th scope="col">الإغلاق</th><th scope="col">إجراء</th></tr></thead>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المرجع</th><th scope="col">العنوان</th><th scope="col">الجهة</th><th scope="col">الإغلاق</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
     <tbody>
       {% for r in rows %}
       <tr>
-        <td dir="ltr">{{ r.reference }}</td><td>{{ r.title }}</td><td>{{ r.agency }}</td><td dir="ltr">{{ r.deadline }}</td>
-        <td>
-          <form method="post" action="{{ url_for('radar.radar_send', reference=r.reference) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <button type="submit">أرسل إلى NMIS</button>
-          </form>
-        </td>
+        <td class="ltr">{{ r.reference }}</td><td>{{ r.title }}</td><td>{{ r.agency }}</td><td class="ltr">{{ r.deadline }}</td>
+        <td><form method="post" action="{{ url_for('radar.radar_send', reference=r.reference) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button type="submit" class="secondary" aria-label="أرسل إلى NMIS: {{ r.title }}">أضفها للسجل</button></form></td>
       </tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}
-  <p>لا منافسات في القاعدة.</p>
+  <div class="empty">لا منافسات في القاعدة.</div>
   {% endif %}
 </section>
 {% endblock %}

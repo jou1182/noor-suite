@@ -1,9 +1,9 @@
-{% extends "base.html" %} {% block title %}استيراد منافسة — NMIS{% endblock %}
+{% extends "base.html" %} {% block title %}استيراد منافسة — {{ identity.system_name }}{% endblock %}
 {% block content %}
-<section>
+<section class="panel">
   <h1>استيراد منافسة من الرادار</h1>
   {% if not allowed %}
-  <p>حسابك غير مخوّل بإنشاء منافسات مصطنعة، فلا يمكنه الاستيراد.</p>
+  <p>حسابك غير مخوّل بإنشاء منافسات مصطنعة، فلا يمكنه الاستيراد.</p>{% if current_user and current_user.kind == 'proposal_manager' %}<p><a class="btn" href="{{ url_for('owner.setup') }}">فعّل صلاحية الإنشاء من إعداد المالك</a></p>{% endif %}
   {% elif not names %}
   <p>لا توجد ملفات عقد في مجلد التبادل.</p>
   {% else %}

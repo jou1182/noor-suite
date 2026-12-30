@@ -60,5 +60,20 @@ def radar_send(reference):
             "--exchange-dir", str(Path(config.exchange_dir).resolve())], cwd=work_dir(config))
     except ToolError:
         return message("تعذّر تصدير المنافسة من الرادار.", 409)
-    flash(f"صُدِّرت المنافسة {reference} من الرادار؛ اخترها من قائمة الاستيراد لتدخل مرشَّحة.")
-    return redirect(url_for("imports.import_form"))
+    # One click: the exported file goes straight through the same checked import path.
+    from noor_contracts.validate import ContractError, validate_bytes
+
+    from .registry import RegistryError, upsert_candidate
+    from .views_import import ExchangeNameError, read_exchange_file, resolve_exchange_name
+    exchange = Path(config.exchange_dir).resolve()
+    try:
+        exported = resolve_exchange_name(exchange, f"radar-{reference}.json")
+        document = validate_bytes(read_exchange_file(exported), "tender-candidate")
+        conn = db()
+        with conn:
+            result = upsert_candidate(conn, user=user(), candidate=document)
+    except (ExchangeNameError, OSError, ContractError, RegistryError, AuthzError):
+        flash(f"صُدِّرت المنافسة {reference} من الرادار؛ كمّل استيرادها من هنا.")
+        return redirect(url_for("imports.import_form"))
+    flash(f"المنافسة {result.tender_id} دخلت السجل «مرشَّحة». الخطوة الجاية: حلّل الكراسة.")
+    return redirect(url_for("tenders.tender_page", tender_id=result.tender_id))

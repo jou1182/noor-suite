@@ -1,291 +1,191 @@
-{% extends "base.html" %} {% block title %}{{ tender.tender_id }} — NMIS{%
-endblock %} {% block content %}
+{% extends "base.html" %}
+{% block title %}{{ tender.title }} — {{ identity.system_name }}{% endblock %}
+{% block content %}
 <article>
-  <h1>{{ tender.title }}</h1>
-  <dl>
-    <dt>المعرّف الموحد</dt>
-    <dd>{{ tender.tender_id }}</dd>
-    <dt>الجهة الطارحة (مصطنعة)</dt>
-    <dd>{{ tender.issuing_entity }}</dd>
-    <dt>موعد الإغلاق</dt>
-    <dd>{{ tender.closing_at or "غير محدد" }}</dd>
-    <dt>الحالة</dt>
-    <dd>
-      <span class="state state-tender-{{ tender.status }}">{{ status }}</span>
-    </dd>
-    <dt>رقم اعتماد (اختياري)</dt>
-    <dd>{{ tender.etimad_ref or "—" }}</dd>
-    <dt>المصدر</dt>
-    <dd>{{ source.label }}</dd>
-    <dt>عمر البيانات</dt>
-    <dd>
-      آخر تحديث {{ source.updated_at or "غير معروف" }} ({{ source.age }}) —
-      بيانات لقطة، ليست حية.
-    </dd>
-  </dl>
+  <div class="page-head">
+    <div>
+      <p class="crumbs"><a href="{{ url_for('home') }}">الرئيسية</a> / <a href="{{ url_for('tenders.list_tenders') }}">المنافسات</a> / <span class="ltr">{{ tender.tender_id }}</span></p>
+      <h1>{{ tender.title }}</h1>
+      <p>{{ tender.issuing_entity }} · <span class="state state-tender-{{ tender.status }}">{{ status }}</span>{% if deadline %} · <span class="chip chip-deadline{% if deadline.late %} late{% endif %}">{{ deadline.text }}</span>{% endif %}</p>
+    </div>
+    <p class="next-step">{{ next_step }}</p>
+  </div>
 
-  {% if missing %}
-  <section class="warning" role="note" aria-labelledby="missing-h">
-    <h2 id="missing-h">حقول ناقصة</h2>
-    <p>
-      لا يمكن قبول المنافسة حتى تُستكمل هذه الحقول بقرار مسجّل: {% for key,
-      label in missing %}{{ label }}{% if not loop.last %}، {% endif %}{% endfor
-      %}
-    </p>
-    {% if can_complete %} {% for key, label in missing %}
-    <form
-      method="post"
-      action="{{ url_for('approval.complete_field', tender_id=tender.tender_id) }}"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <input type="hidden" name="field" value="{{ key }}" />
-      <p>
-        <label for="value-{{ key }}"
-          >{{ label }} (مثال: 2026-12-01T10:00:00+03:00)</label
-        >
-        <input
-          id="value-{{ key }}"
-          name="value"
-          type="text"
-          dir="ltr"
-          required
-        />
-      </p>
-      <p><button type="submit">استكمال الحقل</button></p>
-    </form>
-    {% endfor %} {% endif %}
-  </section>
-  {% endif %} {% if can_decide %}
-  <section aria-labelledby="decide-h">
-    <h2 id="decide-h">قرار المنافسة</h2>
-    <form
-      method="post"
-      action="{{ url_for('approval.accept', tender_id=tender.tender_id) }}"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <fieldset>
-        <legend>القبول</legend>
-        <p>
-          <input
-            id="d-approved"
-            type="radio"
-            name="decision"
-            value="approved"
-            checked
-          />
-          <label for="d-approved">قبول</label>
-          <input
-            id="d-reserved"
-            type="radio"
-            name="decision"
-            value="approved_with_reservation"
-          />
-          <label for="d-reserved">قبول بتحفظ</label>
-        </p>
-        <p>
-          <label for="accept-reservations"
-            >التحفظات (إلزامية مع «قبول بتحفظ»)</label
-          >
-          <textarea
-            id="accept-reservations"
-            name="reservations"
-            rows="2"
-          ></textarea>
-        </p>
-        <p><button type="submit">اعتماد القرار</button></p>
-      </fieldset>
-    </form>
-    <form
-      method="post"
-      action="{{ url_for('approval.reject', tender_id=tender.tender_id) }}"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <p>
-        <label for="reject-reason">سبب الرفض (اختياري)</label>
-        <textarea id="reject-reason" name="reservations" rows="2"></textarea>
-      </p>
-      <p><button type="submit">رفض المنافسة</button></p>
-    </form>
-  </section>
-  {% endif %}
+  <nav aria-label="مراحل المنافسة">
+    <ol class="stepper">
+      {% for stage in stages %}{% set st = progress.states[stage.id] %}
+      <li class="{{ st }}"><a href="#{{ stage.anchor }}"><span class="s-name">{{ stage.name }}</span><span class="s-product">{{ stage.product }}</span><span class="s-state">{{ state_word[st] }}</span></a></li>
+      {% endfor %}
+    </ol>
+  </nav>
 
-  <section aria-labelledby="tasks-h">
-    <h2 id="tasks-h">المهام</h2>
-    {% if tasks %}
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">المهمة</th>
-          <th scope="col">المسؤول</th>
-          <th scope="col">الدور</th>
-          <th scope="col">الموعد</th>
-          <th scope="col">الحالة</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for task in tasks %}
-        <tr>
-          <td>{{ task.title }}</td>
-          <td>{{ task.owner_name or "—" }}</td>
-          <td>
-            {{ task.owner_role or "—" }}{% if task.origin.endswith(":fallback")
-            %} (إسناد احتياطي: لا عضو مخوّل بعد){% endif %}
-          </td>
-          <td>{{ task.due_at or "—" }}</td>
-          <td>{{ "مفتوحة" if task.status == "open" else "منجزة" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p>لا مهام بعد (تُنشأ من القالب عند القبول).</p>
+  <section class="panel stage-section mt" id="source" aria-labelledby="source-h">
+    <div class="panel-head"><h2 id="source-h">بيانات المنافسة</h2><span class="muted">المصدر: {{ source.label }}</span></div>
+    <dl class="facts">
+      <div><dt>المعرّف الموحد</dt><dd class="ltr">{{ tender.tender_id }}</dd></div>
+      <div><dt>الجهة الطارحة (مصطنعة)</dt><dd>{{ tender.issuing_entity }}</dd></div>
+      <div><dt>موعد الإغلاق</dt><dd class="ltr">{{ tender.closing_at or "غير محدد" }}</dd></div>
+      <div><dt>رقم اعتماد (اختياري)</dt><dd class="ltr">{{ tender.etimad_ref or "—" }}</dd></div>
+      <div><dt>عمر البيانات</dt><dd>آخر تحديث {{ source.updated_at or "غير معروف" }} ({{ source.age }}) — بيانات لقطة، مش حية.</dd></div>
+    </dl>
+    {% if missing %}
+    <section class="warning panel" role="note" aria-labelledby="missing-h">
+      <h3 id="missing-h">حقول ناقصة</h3>
+      <p>المنافسة مش هتتقبل غير لما الحقول دي تكتمل بقرار مسجّل: {% for key, label in missing %}{{ label }}{% if not loop.last %}، {% endif %}{% endfor %}</p>
+      {% if can_complete %}{% for key, label in missing %}
+      <form class="inline-form" method="post" action="{{ url_for('approval.complete_field', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="field" value="{{ key }}" />
+        <div class="field"><label for="value-{{ key }}">{{ label }} (مثال: 2026-12-01T10:00:00+03:00)</label><input id="value-{{ key }}" name="value" type="text" dir="ltr" required /></div>
+        <button type="submit">استكمال الحقل</button>
+      </form>
+      {% endfor %}{% endif %}
+    </section>
     {% endif %}
   </section>
 
-  <section aria-labelledby="analysis-h">
-    <h2 id="analysis-h">النظرة الأولى على الكراسة</h2>
+  <section class="panel stage-section" id="analysis" aria-labelledby="analysis-h">
+    <div class="panel-head"><h2 id="analysis-h">تحليل الكراسة</h2><span class="muted">التحليل السريع · مؤشرات عامة بلا أحكام</span></div>
     {% if analysis %}
-    <p>عامة وبلا أحكام بالدليل — ملف الكراسة: <span dir="ltr">{{ analysis.rfp_name }}</span></p>
-    <ul>
-      <li>إحالات الكود السعودي: {{ analysis.result.sbc_refs | join('، ') or 'لا شيء ظاهر' }}</li>
-      <li>تواريخ مذكورة: {{ analysis.result.dates | join('، ') or 'لا شيء ظاهر' }}</li>
-      <li>أنشطة مقترحة: {% for s in analysis.result.suggested_activities %}[{{ s.code }}] {{ s.title }}{% if not loop.last %}، {% endif %}{% else %}لا اقتراح{% endfor %}</li>
-    </ul>
+    <dl class="kv">
+      <dt>ملف الكراسة</dt><dd class="ltr">{{ analysis.rfp_name }}</dd>
+      <dt>إحالات الكود السعودي</dt><dd>{% if analysis.result.sbc_refs %}<ul class="tags">{% for r in analysis.result.sbc_refs %}<li class="ltr">{{ r }}</li>{% endfor %}</ul>{% else %}لا شيء ظاهر{% endif %}</dd>
+      <dt>تواريخ مذكورة</dt><dd>{{ analysis.result.dates | join('، ') or 'لا شيء ظاهر' }}</dd>
+      <dt>أنشطة مقترحة</dt><dd>{% if analysis.result.suggested_activities %}<ul class="tags">{% for s in analysis.result.suggested_activities %}<li>[{{ s.code }}] {{ s.title }}</li>{% endfor %}</ul>{% else %}لا اقتراح{% endif %}</dd>
+    </dl>
     {% else %}
-    <p>لا تحليل بعد.</p>
+    <p class="muted">لسه الكراسة ما اتحللتش.</p>
     {% endif %}
     {% if can_review %}
-    <form method="post" action="{{ url_for('analysis.analyze', tender_id=tender.tender_id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <label for="qa-rfp-name">اسم ملف الكراسة في مجلد التبادل (.docx)</label>
-      <input id="qa-rfp-name" name="rfp_name" dir="ltr" />
-      <button type="submit">حلّل الكراسة (نظرة أولى)</button>
-    </form>
-    {% endif %}
+    <div class="grid-2">
+      <form method="post" action="{{ url_for('analysis.analyze', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="field"><label for="qa-rfp-name">ملف الكراسة</label>
+          {% if rfp_files %}<select id="qa-rfp-name" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}" {% if analysis and analysis.rfp_name == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+          {% else %}<input id="qa-rfp-name" name="rfp_name" dir="ltr" placeholder="ارفع الكراسة الأول" />{% endif %}</div>
+        <button type="submit">حلّل الكراسة</button>
+      </form>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('analysis.upload_rfp', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="field"><label for="rfp-upload">ارفع كراسة جديدة (.docx)</label><input id="rfp-upload" type="file" name="rfp" accept=".docx" required /><p class="hint">حد أقصى 20 ميجا.</p></div>
+        <button type="submit" class="secondary">ارفع الكراسة</button>
+      </form>
+    </div>
+    {% elif tender.status != 'accepted' %}<p class="hint">التحليل بيتفتح بعد قبول المنافسة.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="versions-h">
-    <h2 id="versions-h">إصدارات العرض</h2>
-    {% if versions %}
-    <ul>
-      {% for v in versions %}
-      <li>
-        الإصدار {{ v.version }} — <span dir="ltr">{{ v.sha256 }}</span> — {{
-        v.built_at }}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>لا إصدارات بعد.</p>
+  <section class="panel stage-section" id="decision" aria-labelledby="decide-h">
+    <div class="panel-head"><h2 id="decide-h">قرار المنافسة والمهام</h2><span class="muted">NMIS</span></div>
+    {% if can_decide %}
+    <div class="grid-2">
+      <form method="post" action="{{ url_for('approval.accept', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <fieldset>
+          <legend>هندخل المنافسة دي؟</legend>
+          <div class="radio-row field">
+            <label for="d-approved"><input id="d-approved" type="radio" name="decision" value="approved" checked /> قبول</label>
+            <label for="d-reserved"><input id="d-reserved" type="radio" name="decision" value="approved_with_reservation" /> قبول بتحفظ</label>
+          </div>
+          <div class="field"><label for="accept-reservations">التحفظات (إلزامية مع «قبول بتحفظ»)</label><textarea id="accept-reservations" name="reservations" rows="2"></textarea></div>
+          <button type="submit">اعتماد القرار</button>
+        </fieldset>
+      </form>
+      <form method="post" action="{{ url_for('approval.reject', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <fieldset>
+          <legend>أو ارفضها</legend>
+          <div class="field"><label for="reject-reason">سبب الرفض (اختياري)</label><textarea id="reject-reason" name="reservations" rows="2"></textarea></div>
+          <button type="submit" class="danger">رفض المنافسة</button>
+        </fieldset>
+      </form>
+    </div>
     {% endif %}
+    <h3 id="tasks-h">المهام</h3>
+    {% if tasks %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">المهمة</th><th scope="col">المسؤول</th><th scope="col">الدور</th><th scope="col">الموعد</th><th scope="col">الحالة</th></tr></thead>
+      <tbody>{% for task in tasks %}<tr>
+        <td>{{ task.title }}</td><td>{{ task.owner_name or "—" }}</td>
+        <td>{{ task.owner_role or "—" }}{% if task.origin.endswith(":fallback") %} (إسناد احتياطي: لا عضو مخوّل بعد){% endif %}</td>
+        <td class="ltr">{{ task.due_at or "—" }}</td>
+        <td><span class="chip {% if task.status == 'open' %}chip-deadline{% else %}state-approved{% endif %}">{{ "مفتوحة" if task.status == "open" else "منجزة" }}</span></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">لا مهام بعد (بتتعمل من القالب عند القبول).</p>{% endif %}
+  </section>
+
+  <section class="panel stage-section" id="build" aria-labelledby="versions-h">
+    <div class="panel-head"><h2 id="versions-h">العرض الفني</h2><span class="muted">ATPAS · ملف Word عربي بخط Tajawal</span></div>
+    {% if versions %}
+    <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong><span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">لا إصدارات بعد.</p>{% endif %}
     {% if can_build %}
     <form method="post" action="{{ url_for('build.build', tender_id=tender.tender_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <label for="project-type">نوع المشروع</label>
-      <select id="project-type" name="project_type">
-        {% for t in project_types %}<option value="{{ t }}" {% if t == tender.project_type %}selected{% endif %}>{{ t }}</option>{% endfor %}
-      </select>
-      <label for="activity-codes">أكواد الأنشطة (مثال: 001,002)</label>
-      <input id="activity-codes" name="activity_codes" dir="ltr" value="{{ activity_codes_text }}" />
-      <button type="submit">ابنِ العرض الفني (ATPAS)</button>
+      <div class="field-row mt">
+        <div class="field"><label for="project-type">نوع المشروع</label>
+          <select id="project-type" name="project_type">{% for t in project_types %}<option value="{{ t }}" {% if t == tender.project_type %}selected{% endif %}>{{ project_type_labels.get(t, t) }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="activity-codes">أكواد الأنشطة (مثال: 001,002)</label><input id="activity-codes" name="activity_codes" dir="ltr" value="{{ activity_codes_text }}" /><p class="hint">اتملت تلقائيًا من تحليل الكراسة، وتقدر تعدّلها.</p></div>
+      </div>
+      <button type="submit">ابنِ العرض الفني</button>
     </form>
-    {% endif %}
+    {% elif tender.status != 'accepted' %}<p class="hint">البناء بيتفتح بعد قبول المنافسة.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="reports-h">
-    <h2 id="reports-h">تقارير المراجعة</h2>
+  <section class="panel stage-section" id="review" aria-labelledby="reports-h">
+    <div class="panel-head"><h2 id="reports-h">المراجعة قبل التقديم</h2><span class="muted">JoUReady · كل ثغرة بدليل من الكراسة</span></div>
     {% if reports %}
-    <ul>
-      {% for r in reports %}
-      <li>{{ r.report_id }} — {{ r.approval_state }}</li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>لا تقارير بعد.</p>
-    {% endif %}
+    <ul class="gap-list">{% for r in reports %}<li><div class="gap-head"><strong class="ltr">{{ r.report_id }}</strong><span class="muted">على الإصدار {{ r.proposal_version }} · {{ r.approval_state }}</span></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">لا تقارير بعد.</p>{% endif %}
     {% if can_review and versions %}
-    <form method="post" action="{{ url_for('review.run_review', tender_id=tender.tender_id) }}">
+    <form class="inline-form" method="post" action="{{ url_for('review.run_review', tender_id=tender.tender_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <label for="rfp-name">اسم ملف الكراسة في مجلد التبادل (.docx)</label>
-      <input id="rfp-name" name="rfp_name" dir="ltr" />
-      <button type="submit">راجع آخر إصدار (JoUReady)</button>
+      <div class="field"><label for="rfp-name">الكراسة اللي هنراجع عليها</label>
+        {% if rfp_files %}<select id="rfp-name" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}" {% if analysis and analysis.rfp_name == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+        {% else %}<input id="rfp-name" name="rfp_name" dir="ltr" />{% endif %}</div>
+      <button type="submit">راجع آخر إصدار</button>
     </form>
     {% endif %}
-  </section>
 
-  <section aria-labelledby="gaps-h">
-    <h2 id="gaps-h">مقترحات الثغرات</h2>
+    <h3 id="gaps-h" class="mt">الثغرات</h3>
     {% if gaps %}
-    <ul>
+    <ul class="gap-list">
       {% for g in gaps %}
       <li>
-        {{ g.criterion_id }}: {{ g.summary }} — {{ gap_state_ar.get(g.state, g.state) }}
+        <div class="gap-head"><strong>{{ g.criterion_id }}</strong><span class="chip {% if g.state == 'task_created' %}state-approved{% elif g.state == 'rejected' %}state-rejected{% else %}state-proposed{% endif %}">{{ gap_state_ar.get(g.state, g.state) }}</span></div>
+        <p>{{ g.summary }}</p>
         {% if g.state == 'pending' %}
-        <form method="post" action="{{ url_for('approval.gap_finding', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
+        <form class="inline-form" method="post" action="{{ url_for('approval.gap_finding', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <label for="gap-finding-{{ g.finding_key[:12] }}">قرار الحكم</label>
-          <select id="gap-finding-{{ g.finding_key[:12] }}" name="decision">
-            <option value="approved">اعتماد الحكم</option>
-            <option value="approved_with_reservation">اعتماد مع تحفظ</option>
-            <option value="rejected">رفض</option>
-          </select>
-          <input type="text" name="reservations" aria-label="التحفظات" />
+          <div class="field"><label for="gap-finding-{{ g.finding_key[:12] }}">قرار الحكم</label>
+            <select id="gap-finding-{{ g.finding_key[:12] }}" name="decision"><option value="approved">اعتماد الحكم</option><option value="approved_with_reservation">اعتماد مع تحفظ</option><option value="rejected">رفض</option></select></div>
+          <div class="field"><label for="gap-res-{{ g.finding_key[:12] }}">التحفظات</label><input id="gap-res-{{ g.finding_key[:12] }}" type="text" name="reservations" /></div>
           <button type="submit">سجّل قرار الحكم</button>
         </form>
         {% elif g.state == 'finding_approved' %}
         <form method="post" action="{{ url_for('approval.gap_task', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <input type="hidden" name="decision" value="approved" />
-          <button type="submit">أنشئ مهمة من الثغرة</button>
+          <button type="submit" class="secondary">حوّلها لمهمة</button>
         </form>
-        {% elif g.task_id %}<span>المهمة: {{ g.task_id }}</span>{% endif %}
+        {% elif g.task_id %}<span class="next-step">المهمة: <span class="ltr">{{ g.task_id }}</span></span>{% endif %}
       </li>
       {% endfor %}
     </ul>
-    {% else %}
-    <p>لا مقترحات بعد.</p>
-    {% endif %}
+    {% else %}<p class="muted">لا ثغرات بعد.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="decisions-h">
-    <h2 id="decisions-h">سجل القرارات</h2>
+  <section class="panel" id="log" aria-labelledby="decisions-h">
+    <div class="panel-head"><h2 id="decisions-h">سجل القرارات</h2><span class="muted">كل قرار بشري باسم صاحبه ووقته</span></div>
     {% if decisions %}
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">النوع</th>
-          <th scope="col">القرار</th>
-          <th scope="col">بواسطة</th>
-          <th scope="col">الدور</th>
-          <th scope="col">الوقت</th>
-          <th scope="col">التحفظات</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for d in decisions %}
-        <tr>
-          <td>{{ d.subject_type }}</td>
-          <td>{{ decision_labels.get(d.decision, d.decision) }}</td>
-          <td>{{ d.actor_name }}</td>
-          <td>{{ d.acting_role }}</td>
-          <td>{{ d.decided_at }}</td>
-          <td>{{ d.reservations or "—" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p>لا قرارات بعد.</p>
-    {% endif %} {% if changes %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">النوع</th><th scope="col">القرار</th><th scope="col">بواسطة</th><th scope="col">الدور</th><th scope="col">الوقت</th><th scope="col">التحفظات</th></tr></thead>
+      <tbody>{% for d in decisions %}<tr><td>{{ d.subject_type }}</td><td>{{ decision_labels.get(d.decision, d.decision) }}</td><td>{{ d.actor_name }}</td><td>{{ d.acting_role }}</td><td class="ltr">{{ d.decided_at }}</td><td>{{ d.reservations or "—" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">لا قرارات بعد.</p>{% endif %}
+    {% if changes %}
     <h3>سجل التغييرات</h3>
-    <ul>
-      {% for c in changes %}
-      <li>
-        {{ c.field }}: «{{ c.old or "—" }}» ← «{{ c.new or "—" }}» ({{ c.source
-        }}، {{ c.at }})
-      </li>
-      {% endfor %}
-    </ul>
+    <ul>{% for c in changes %}<li>{{ c.field }}: «{{ c.old or "—" }}» ← «{{ c.new or "—" }}» ({{ c.source }}، {{ c.at }})</li>{% endfor %}</ul>
     {% endif %}
   </section>
 </article>

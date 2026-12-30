@@ -65,3 +65,32 @@ def analyze(tender_id):
         return message("تعذّر تحليل الكراسة؛ لم يُسجَّل شيء.", 502)
     flash("اكتملت النظرة الأولى على الكراسة (مؤشرات عامة بلا أحكام).")
     return redirect(url_for("tenders.tender_page", tender_id=tender_id))
+
+
+@bp.post("/tenders/<tender_id>/rfp")
+@state_change
+@login_required
+def upload_rfp(tender_id):
+    """Put a booklet (.docx) for this tender into the exchange folder, under a safe fixed name."""
+    from .views_review import MAX_RFP_BYTES
+    check_tender_id(tender_id)
+    config = current_app.config["NOOR_CONFIG"]
+    try:
+        authorize(db(), user(), tender_id, "run_review")
+    except AuthzError as exc:
+        return refused(exc)
+    upload = request.files.get("rfp")
+    if upload is None or not (upload.filename or "").lower().endswith(".docx"):
+        return message("اختار ملف كراسة بصيغة Word (.docx).", 400)
+    data = upload.stream.read(MAX_RFP_BYTES + 1)
+    if len(data) > MAX_RFP_BYTES:
+        return message("الملف أكبر من 20 ميجا.", 400)
+    if not data.startswith(b"PK\x03\x04"):
+        return message("الملف ده مش ملف Word سليم (.docx).", 400)
+    exchange = Path(config.exchange_dir).resolve()
+    target = exchange / f"{tender_id}-rfp.docx"
+    tmp = exchange / f".{tender_id}-rfp.uploading"
+    tmp.write_bytes(data)
+    tmp.replace(target)
+    flash(f"اترفعت الكراسة باسم {target.name}. دلوقتي تقدر تحللها أو تراجع العرض عليها.")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#analysis")

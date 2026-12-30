@@ -145,7 +145,10 @@ def test_state_changing_rules_are_marked_and_protected(nmis_app, client_for):
             manager = client_for("pm")
             response = manager.open(url, method=method,
                                     headers={'Origin': 'http://noor.localhost:5310'})
-            if response.status_code != 400:
+            # A stale login form is sent back to a fresh form (no session starts).
+            stale_login_ok = (rule.endpoint == "login_post" and response.status_code == 302
+                              and (response.location or "").endswith("/login"))
+            if response.status_code != 400 and not stale_login_ok:
                 problems.append(
                     "{} {}: request without a csrf token returned {} (expected 400)".format(
                         rule.endpoint, method, response.status_code

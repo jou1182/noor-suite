@@ -16,6 +16,7 @@ from flask import (
     Flask,
     abort,
     current_app,
+    flash,
     g,
     redirect,
     request,
@@ -237,9 +238,12 @@ def init_security(app: Flask, config) -> None:
             abort(403)
         token = _submitted_token()
         expected = csrf_token()
-        if not token or not expected:
-            abort(400)
-        if not _safe_compare(token, expected):
+        if not token or not expected or not _safe_compare(token, expected):
+            if request.endpoint == "login_post":
+                # A stale login form (old tab, expired pre-login token) is
+                # harmless: send the person back to a fresh form instead of 400.
+                flash("صفحة الدخول دي كانت قديمة، فاتجددت. ادخل تاني.", "info")
+                return redirect(url_for("login"))
             abort(400)
         return None
 

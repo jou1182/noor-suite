@@ -3,7 +3,7 @@
 import ipaddress
 from urllib.parse import urlsplit
 
-NOOR_EDITION = 'hackathon'
+NOOR_EDITION = 'personal'  # constitution 3.1.0 (2026-12-30); fixed in code, never an env var
 
 
 def assert_loopback(url_or_host):

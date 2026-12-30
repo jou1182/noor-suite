@@ -97,7 +97,9 @@ def test_post_login_without_csrf_token_is_rejected(nmis_app):
         data={"user_id": "pm", "password": nmis_app.passwords["proposal_manager"]},
         headers={'Origin': 'http://noor.localhost:5310'},
     )
-    assert response.status_code == 400
+    # A stale or missing login token sends the person back to a fresh form.
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
     assert session_row(client) is None
 
 
@@ -113,7 +115,9 @@ def test_post_login_with_a_wrong_csrf_token_is_rejected(nmis_app):
         },
         headers={'Origin': 'http://noor.localhost:5310'},
     )
-    assert response.status_code == 400
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
+    assert session_row(client) is None
 
 
 def test_identity_cannot_be_injected_from_the_request(nmis_app):

@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir flask jsonschema python-docx "cryptography==50.0.
     && pip install --no-cache-dir -e packages/noor_contracts -e packages/noor_identity \
        -e packages/noor_sso/python \
     && useradd --create-home --uid 10001 noor \
+    && mkdir -p /data && chown noor:noor /data \
     && chmod +x deploy/entrypoint.sh
 ENV PYTHONPATH=/opt/noor/tests/support/no_network:/opt/noor/platforms/nmis:/opt/noor/packages/noor_identity:/opt/noor/packages/noor_sso/python:/opt/noor/packages/noor_runtime \
     NOOR_NETGUARD=1

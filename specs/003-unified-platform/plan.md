@@ -31,3 +31,4 @@ Python 3.11+ (Flask للبيت، FastAPI لـ JoUReady)، Node 22+ (الرادا
 | 2026-12-30 | `pytest packages platforms tools/tests tests/support --ignore=platforms/nmis/full` (Python 3.13، Linux، قبل 003) | 603 نجح، 1 فشل (`test_select_negation_and_private_report`: ترتيب التقرير يتبع نظام الملفات)، 2 متخطى |
 | 2026-12-30 | `pytest platforms/nmis/tests` بعد إصلاح الترتيب وشريحة البيت | 345 نجح، 2 متخطى |
 | 2026-12-30 | `pytest packages/noor_runtime` بعد المشغّل | 19 نجح |
+| 2026-12-30 | `pytest platforms/nmis/tests/test_contract_producers.py` | 23 نجح |

@@ -7,7 +7,7 @@
 - [x] S302 = 002 T029/T030 أدلة `passed` وقرار البوابة بالمالك وحده
 - [x] S303 = 002 T035/T036 الإطار المعزول ورسائل `postMessage` المغلقة و`frame-src`
 - [x] S304 = 002 T042 المشغّل الموحد `launcher/noor-suite.ps1` + `noor_runtime.launcher`
-- [ ] S305 = 002 T008 اختبارات المُنتِج/المستهلك للعقود التي مُنتِجها موجود (`platform-status`، `principal`، `authz-decision`، `identity-profile`، `labels`، `snapshot-manifest`)
+- [x] S305 = 002 T008 (المُنتِجات الموجودة: `principal` لكل دور ومنصة ويب، `authz-decision`، `platform-status`، `identity-profile`، `labels`، `snapshot-manifest`؛ الباقي مع مُنتِجيه) اختبارات المُنتِج/المستهلك للعقود التي مُنتِجها موجود (`platform-status`، `principal`، `authz-decision`، `identity-profile`، `labels`، `snapshot-manifest`)
 
 ## Phase 2 — بوابات المالك (م. يوسف)
 - [ ] S310 (م. يوسف) 002 T047 خط أساس اختبارات NMIS الكامل

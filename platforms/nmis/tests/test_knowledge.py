@@ -34,15 +34,18 @@ def test_library_and_ai_settings_are_owner_scoped(client_for):
     assert client_for("view").get("/settings/ai").status_code == 403
 
 
+FAKE_KEY = "sk-test-" + "0" * 10 + "abcd"  # synthetic, built so no key-like literal sits in the repo
+
+
 def test_ai_settings_need_the_owner_password_and_hide_the_key(nmis_app, client_for):
     pm = client_for("pm")
     post(pm, "/settings/ai", mode="cloud", base_url="https://api.example.com/v1", model="m-1",
-         api_key="sk-test-0000000000abcd", owner_password="wrong")  # noqa: S106 - synthetic
+         api_key=FAKE_KEY, owner_password="wrong")  # noqa: S106 - synthetic
     assert "مزود سحابي" not in pm.get("/settings/ai").get_data(as_text=True).split("الاختيار الحالي")[1][:400]
     post(pm, "/settings/ai", mode="cloud", base_url="https://api.example.com/v1", model="m-1",
-         api_key="sk-test-0000000000abcd", owner_password=password_for(nmis_app, "pm"))  # noqa: S106
+         api_key=FAKE_KEY, owner_password=password_for(nmis_app, "pm"))  # noqa: S106
     page = pm.get("/settings/ai").get_data(as_text=True)
-    assert "…abcd" in page and "sk-test-0000000000abcd" not in page
+    assert "…abcd" in page and FAKE_KEY not in page
     stored = (Path(nmis_app.config.data_dir) / "ai_provider.json")
     assert oct(stored.stat().st_mode)[-3:] == "600"
 

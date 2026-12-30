@@ -1,0 +1,32 @@
+#!/bin/sh
+# First run: create keys, passwords, the synthetic demo data and a fresh database under /data.
+# Later runs: reuse them. Nothing here leaves the container except through 127.0.0.1:5310.
+set -eu
+umask 077
+DATA="${NOOR_DEPLOY_DATA:-/data}"
+ROOT="${NOOR_ROOT:-/opt/noor}"
+mkdir -p "$DATA/secrets" "$DATA/db" "$DATA/exchange" "$DATA/identity" "$DATA/atpas-content"
+ENV_FILE="$DATA/secrets/noor.env"
+if [ ! -f "$ENV_FILE" ]; then
+  python - "$ENV_FILE" <<'PY'
+import secrets, sys
+names = ["NOOR_SECRET_KEY", "NOOR_PW_PROPOSAL_MANAGER", "NOOR_PW_REVIEW_APPROVER",
+         "NOOR_PW_MEMBER", "NOOR_PW_VIEWER"]
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    for name in names:
+        fh.write(f"{name}={secrets.token_urlsafe(48 if name == 'NOOR_SECRET_KEY' else 18)}\n")
+PY
+fi
+set -a; . "$ENV_FILE"; set +a
+[ -f "$DATA/secrets/home_signing.pem" ] || python -m noor_registry.keys generate --out-dir "$DATA/secrets"
+[ -f "$DATA/identity/profile.json" ] || cp -r $ROOT/config/identity/noor/. "$DATA/identity/"
+[ -f "$DATA/atpas-content/activities.json" ] || cp $ROOT/samples/synthetic/tender-001/activities/activities.json "$DATA/atpas-content/"
+[ -f "$DATA/radar.sqlite" ] || python -c "import sys; sys.path.insert(0,'$ROOT/platforms/radar'); from radar_bridge.synthetic import create; create('$DATA/radar.sqlite')"
+[ -f "$DATA/exchange/rfp.docx" ] || python $ROOT/samples/synthetic/tender-001/make_docs.py "$DATA/exchange" >/dev/null
+[ -f "$DATA/exchange/cand.json" ] || cp $ROOT/samples/synthetic/tender-001/tender-candidate.json "$DATA/exchange/cand.json"
+export NOOR_DATA_DIR="$DATA/db" NOOR_EXCHANGE_DIR="$DATA/exchange" NOOR_IDENTITY_DIR="$DATA/identity" \
+       NOOR_HOME_SIGNING_KEY_FILE="$DATA/secrets/home_signing.pem" NOOR_ATPAS_CONTENT_DIR="$DATA/atpas-content" \
+       NOOR_RADAR_DB="$DATA/radar.sqlite"
+python -m noor_identity build --identity-dir "$NOOR_IDENTITY_DIR" >/dev/null
+[ -f "$NOOR_DATA_DIR/noor.sqlite3" ] || python -m noor_registry.seed
+exec python -m noor_registry.app

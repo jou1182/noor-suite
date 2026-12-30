@@ -167,3 +167,4 @@ main { max-width: none; }
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+.platform-frame { width: 100%; min-height: 70vh; border: 1px solid var(--line); border-radius: .8rem; background: var(--surface, #fff); }

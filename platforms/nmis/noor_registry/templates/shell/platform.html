@@ -11,8 +11,12 @@
     <span>{{ disclosures.fr010_label }}: {{ selected.fr010_text }}</span>
     {% if selected.status.demo_gate != 'passed' %}<span>{{ disclosures.not_cleared }}</span>{% endif %}
   </div>
-  {% if selected.status.demo_gate == 'passed' and selected.status.run_state == 'running' and selected.id != 'atpas' %}
-  <p><a href="{{ url_for('shell.enter_platform', platform_id=selected.id) }}">فتح المنصة</a></p>
+  {% if frame_src %}
+  <iframe class="platform-frame" id="platform-frame" title="{{ selected.name.text_ar }}"
+          src="{{ frame_src }}" data-origin="{{ frame_origin }}"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
+          referrerpolicy="no-referrer"></iframe>
+  <script src="{{ url_for('static', filename='shell-frame.js') }}"></script>
   {% else %}<div class="empty-frame" role="status">
     <p>ستُفتح المنصة هنا بعد استلام لقطتها واجتياز شروط العرض</p>
   </div>{% endif %}

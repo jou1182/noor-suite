@@ -178,3 +178,54 @@ def test_new_text_files_have_no_previous_identity():
     for path in paths:
         content = path.read_text(encoding="utf-8").casefold()
         assert all(name.casefold() not in content for name in old_names), path
+
+
+# --- T035 (003): the frame, its sandbox, CSP and the closed postMessage list ---
+
+FRAME_JS = Path(__file__).resolve().parents[1] / "noor_registry" / "static" / "shell-frame.js"
+CLEARED = {"run_state": "running", "demo_gate": "passed", "demo_gate_decision_ref": "AP-SYN-001",
+           "snapshot_tree_sha256": "a" * 64,
+           "fr010": {"passed": 1, "total": 1, "at": "2026-12-30T00:00:00Z", "run_id": "FR-123456789abc"},
+           "exposure_closure_ref": "EXP-SYN-1", "route_enumeration_ref": "RT-SYN-1",
+           "surface_catalog_ref": "SC-SYN-1", "iso_real_ref": "ISO-SYN-1"}
+
+
+def test_cleared_running_platform_is_framed_in_sandbox(client_for, nmis_app):
+    nmis_app.app.extensions["noor_registry"]["platforms"]["radar"].update(CLEARED)
+    response = client_for("pm").get("/platform/radar")
+    html = response.get_data(as_text=True)
+    assert 'sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"' in html
+    assert 'data-origin="http://radar.noor.localhost:5310"' in html
+    assert 'src="http://radar.noor.localhost:5310/__noor/enter?c=' in html
+    assert "shell-frame.js" in html
+    assert "ستُفتح المنصة هنا" not in html
+
+
+def test_home_csp_frames_only_registered_platform_origins(client_for):
+    csp = client_for("pm").get("/platform/radar").headers["Content-Security-Policy"]
+    frame_src = next(part for part in csp.split(";") if part.strip().startswith("frame-src")).split()[1:]
+    assert sorted(frame_src) == sorted(["http://nmis.noor.localhost:5310", "http://radar.noor.localhost:5310",
+                                        "http://qa.noor.localhost:5310", "http://jr.noor.localhost:5310"])
+    assert "frame-ancestors 'none'" in csp and "script-src 'self'" in csp
+
+
+def test_uncleared_platform_has_no_frame_or_entry_code(client_for, nmis_app):
+    nmis_app.app.extensions["noor_registry"]["platforms"]["radar"]["run_state"] = "running"
+    html = client_for("pm").get("/platform/radar").get_data(as_text=True)
+    assert "<iframe" not in html and "__noor/enter" not in html
+
+
+def test_desktop_platform_is_never_framed(client_for, nmis_app):
+    nmis_app.app.extensions["noor_registry"]["platforms"]["atpas"].update(
+        {k: v for k, v in CLEARED.items() if k != "iso_real_ref"})
+    assert "<iframe" not in client_for("pm").get("/platform/atpas").get_data(as_text=True)
+
+
+def test_frame_bridge_has_closed_list_and_exact_origin_check():
+    source = FRAME_JS.read_text(encoding="utf-8")
+    assert 'event.origin !== origin' in source and 'event.source !== frame.contentWindow' in source
+    allowed = source.split("var ALLOWED = {", 1)[1].split("}", 1)[0]
+    assert sorted(part.rsplit(":", 1)[0].strip().strip('"') for part in allowed.split(",")) == [
+        "noor:go-home", "noor:title"]
+    for forbidden in ("eval(", "innerHTML", "fetch(", "XMLHttpRequest", ".submit(", "Function("):
+        assert forbidden not in source

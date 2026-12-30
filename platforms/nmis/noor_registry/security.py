@@ -276,6 +276,7 @@ def init_security(app: Flask, config) -> None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
+            "script-src 'self'; frame-src " + FRAME_SOURCES + "; "
             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         )
         raw = getattr(g, 'issue_sid', None)
@@ -287,6 +288,15 @@ def init_security(app: Flask, config) -> None:
         elif getattr(g, 'pre_id', None) and not request.cookies.get('noor_pre'):
             response.set_cookie('noor_pre', g.pre_id, httponly=True, samesite='Strict', path='/')
         return response
+
+
+def _frame_sources() -> str:
+    """Only the registered platform origins may be framed by the home (002 R2, T035)."""
+    from .platforms_registry import BROWSER_ORIGINS
+    return " ".join(sorted(BROWSER_ORIGINS.values()))
+
+
+FRAME_SOURCES = _frame_sources()
 
 
 def login_required(view: Callable) -> Callable:

@@ -141,6 +141,8 @@ def test_security_headers_are_present(nmis_app):
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["Content-Security-Policy"] == (
         "default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
+        "script-src 'self'; frame-src http://jr.noor.localhost:5310 http://nmis.noor.localhost:5310 "
+        "http://qa.noor.localhost:5310 http://radar.noor.localhost:5310; "
         "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
 

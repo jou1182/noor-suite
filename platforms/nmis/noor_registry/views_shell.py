@@ -37,8 +37,12 @@ def platform(platform_id: str):
     selected = next((item for item in platforms if item["id"] == platform_id), None)
     if selected is None:
         abort(404)
+    from .platforms_registry import BROWSER_ORIGINS
+    frame_src = entry_url(platform_id)
     return render_template("shell/platform.html", platforms=platforms,
-                           selected=selected, active_id=platform_id)
+                           selected=selected, active_id=platform_id,
+                           frame_src=frame_src,
+                           frame_origin=BROWSER_ORIGINS.get(platform_id) if frame_src else None)
 
 
 def entry_url(platform_id: str) -> str | None:

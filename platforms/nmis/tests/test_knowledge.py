@@ -52,3 +52,10 @@ def test_cloud_provider_must_use_https(nmis_app, client_for):
     post(pm, "/settings/ai", mode="cloud", base_url="http://api.example.com/v1", model="m",
          api_key="k" * 20, owner_password=password_for(nmis_app, "pm"))
     assert not (Path(nmis_app.config.data_dir) / "ai_provider.json").exists()
+
+
+def test_expiry_is_read_from_the_file_name():
+    from noor_registry.views_knowledge import expiry_from_name
+    assert expiry_from_name("GOSI_EXP-17-01-2027.pdf") == "2027-01-17"
+    assert expiry_from_name("ISO_9001-EXP-27-11-2028.pdf") == "2028-11-27"
+    assert expiry_from_name("profile.pdf") is None

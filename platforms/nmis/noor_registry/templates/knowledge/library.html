@@ -44,7 +44,7 @@
     </div>
     <div class="field-row">
       <div class="field"><label for="ev-sector">القطاع</label><select id="ev-sector" name="sector"><option value="">عام (كل المشاريع)</option>{% for k, v in sectors.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="ev-valid">ساري لحد</label><input id="ev-valid" name="valid_until" type="date" dir="ltr" /></div>
+      <div class="field"><label for="ev-valid">ساري لحد</label><input id="ev-valid" name="valid_until" type="date" dir="ltr" /><p class="hint">لو اسم الملف فيه EXP-يوم-شهر-سنة بيتقري لوحده.</p></div>
       <div class="field"><label for="ev-class">نوع البيانات</label><select id="ev-class" name="data_class"><option value="real">حقيقية</option><option value="synthetic">تجريبية</option></select></div>
       <div class="field"><label for="ev-file">الملف (PDF أو Word)</label><input id="ev-file" name="file" type="file" accept=".pdf,.docx" /></div>
     </div>

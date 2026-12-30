@@ -28,6 +28,20 @@ SAFE_NAME = re.compile(r"[^\w.\-]+", re.UNICODE)
 TEXT_RE = re.compile(r"^[^\x00-\x1f<>]{2,200}$")
 
 
+EXP_IN_NAME = re.compile(r"EXP[-_ ]?(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})", re.I)
+
+
+def expiry_from_name(name: str) -> str | None:
+    """The company's file names carry the expiry (e.g. GOSI_EXP-17-01-2027.pdf): read it."""
+    m = EXP_IN_NAME.search(name or "")
+    if not m:
+        return None
+    day, month, year = (int(g) for g in m.groups())
+    if 1 <= day <= 31 and 1 <= month <= 12:
+        return f"{year:04d}-{month:02d}-{day:02d}"
+    return None
+
+
 def _config():
     return current_app.config["NOOR_CONFIG"]
 
@@ -112,6 +126,8 @@ def add_evidence():
         return message("نوع البيانات مش معروف.", 400)
     file_name = None
     upload = request.files.get("file")
+    if upload is not None and upload.filename and not valid_until:
+        valid_until = expiry_from_name(upload.filename)
     if upload is not None and upload.filename:
         data = upload.stream.read(MAX_FILE + 1)
         lower = upload.filename.lower()

@@ -59,3 +59,18 @@ def test_expiry_is_read_from_the_file_name():
     assert expiry_from_name("GOSI_EXP-17-01-2027.pdf") == "2027-01-17"
     assert expiry_from_name("ISO_9001-EXP-27-11-2028.pdf") == "2028-11-27"
     assert expiry_from_name("profile.pdf") is None
+
+
+def test_proposal_outline_sends_criteria_to_sections():
+    from noor_registry.knowledge import proposal_outline
+    out = proposal_outline([
+        {"id": "E-01", "group": "المنهجية", "name": "منهجية التنفيذ", "weight": 35},
+        {"id": "E-02", "group": "الجودة", "name": "خطة الجودة والسلامة", "weight": 20},
+        {"id": "E-03", "group": "الكوادر", "name": "خبرة الفريق والسير الذاتية", "weight": 30},
+        {"id": "E-04", "group": "", "name": "شيء غير مصنف", "weight": 15},
+    ])
+    by = {s["no"]: s for s in out}
+    assert by["4"]["weight"] == 20 and by["6"]["weight"] == 30
+    assert by["3"]["weight"] == 50
+    assert any(i["guessed"] for i in by["3"]["items"])
+    assert sum(s["weight"] for s in out) == 100

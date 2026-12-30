@@ -302,3 +302,43 @@ def clarification_questions(registry_conn, tender_id: str, analysis: dict | None
     for r in rows:
         qs.append(QUESTION_TEMPLATES[r["result"]].format(c=r["criterion_id"], m=r["message"][:160]))
     return qs[:12]
+
+
+# The technical proposal's section skeleton, the way the company's proposal folders are numbered
+# (0.x compliance letters ... 6.x organization). Each section lists the stems that send a booklet
+# criterion to it; stems match the normalized Arabic (ة→ه, أ→ا).
+PROPOSAL_SKELETON = [
+    ("0", "خطابات الالتزام والمستندات النظامية", ("التزام", "خطاب", "اقرار", "تعهد", "نظامي", "سجل", "زكا", "تصنيف")),
+    ("1", "الأعمال الهندسية والتصميم", ("تصميم", "هندس", "دراس", "مسح", "رسوم", "مخطط")),
+    ("2", "المشتريات والمواد والموردين", ("مشتري", "مواد", "مورد", "توريد", "محتوى محلي", "محلي")),
+    ("3", "منهجية التنفيذ والإنشاء", ("منهجي", "تنفيذ", "انشاء", "اسلوب", "طريق", "معدات", "اعمال")),
+    ("4", "خطط الجودة والسلامة والبيئة والمخاطر", ("جود", "سلام", "بيئ", "مخاطر", "صح", "طوارئ")),
+    ("5", "البرنامج الزمني والسرد", ("زمني", "جدول", "برنامج", "مد", "مراحل")),
+    ("6", "الهيكل التنظيمي والكوادر والخبرات", ("تنظيمي", "كوادر", "فريق", "خبر", "سير", "مؤهل", "مشاريع مماثل",
+                                                  "سابق")),
+]
+
+
+def proposal_outline(criteria: list[dict]) -> list[dict]:
+    """Send every booklet criterion to the proposal section that answers it, with its weight.
+
+    A criterion that fits no section goes to section 3 (method), where most scored narrative lives,
+    and is flagged so the proposal manager places it by hand.
+    """
+    from .booklet import normalize
+    sections = [{"no": no, "title": title, "stems": stems, "items": [], "weight": 0.0}
+                for no, title, stems in PROPOSAL_SKELETON]
+    for c in criteria or []:
+        text = normalize(f"{c.get('group', '')} {c.get('name', '')}")
+        best, hits = None, 0
+        for s in sections:
+            n = sum(1 for stem in s["stems"] if normalize(stem) in text)
+            if n > hits:
+                best, hits = s, n
+        target = best or sections[3]
+        target["items"].append({"id": c.get("id"), "name": c.get("name"), "weight": c.get("weight") or 0,
+                                "guessed": best is None})
+        target["weight"] += float(c.get("weight") or 0)
+    for s in sections:
+        s.pop("stems")
+    return sections

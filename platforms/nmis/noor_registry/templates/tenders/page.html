@@ -168,6 +168,13 @@
       <tbody>{% for label, items in standards %}<tr><td>{{ label }}</td><td class="ltr">{{ items | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
     <p class="hint">المصدر: {{ standards_source }}. الإصدارات والبنود من الكراسة نفسها.</p>
     {% endif %}
+    {% if matrix.outline %}
+    <h3 class="mt">هيكل العرض الفني حسب معايير الكراسة</h3>
+    <p class="hint">كل معيار راح للقسم اللي بيرد عليه، والوزن بيقولك فين تصرف وقت الكتابة.</p>
+    <div class="table-wrap"><table><thead><tr><th scope="col">القسم</th><th scope="col">الوزن</th><th scope="col">المعايير اللي بيغطيها</th></tr></thead>
+      <tbody>{% for s in matrix.outline %}<tr><td><span class="ltr">{{ s.no }}.x</span> {{ s.title }}</td><td class="ltr">{{ '%g' % s.weight }}</td>
+        <td>{% if s.items %}{% for i in s.items %}<span class="ltr">{{ i.id }}</span> {{ i.name }} ({{ '%g' % i.weight }}){% if i.guessed %} <span class="muted">· اتحط هنا تقديري، راجعه</span>{% endif %}{% if not loop.last %}<br />{% endif %}{% endfor %}{% else %}<span class="muted">مفيش معيار موزون؛ القسم مطلوب نظاميًا بس.</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
     <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>
     <p>مشاريع مماثلة: {{ assets.projects | length }} · سير ذاتية في التخصص: {{ assets.cvs | length }}</p>
     {% if can_build %}

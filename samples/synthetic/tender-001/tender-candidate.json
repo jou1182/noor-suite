@@ -1,0 +1,12 @@
+{
+  "schema": "noor.tender-candidate/v1",
+  "source_name": "radar",
+  "source_ref": "SYN-NOOR-0001",
+  "title": "تنفيذ شبكة مياه وصرف صحي لحي مصطنع (عينة النور)",
+  "issuing_entity": "أمانة مدينة مصطنعة",
+  "closing_at": "2027-02-15T10:00:00+03:00",
+  "etimad_ref": null,
+  "source_updated_at": "2026-12-28T08:00:00+03:00",
+  "exported_at": "2026-12-30T09:00:00+03:00",
+  "synthetic": true
+}

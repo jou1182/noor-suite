@@ -27,6 +27,9 @@
             <span class="visually-hidden">الحساب الحالي:</span>
             <span>{{ current_user.display_name }}</span>
           </li>
+          {% if current_user.kind != 'viewer' %}
+          <li><a href="{{ url_for('account.password_form') }}">كلمة المرور</a></li>
+          {% endif %}
           <li>
             <form method="post" action="{{ url_for('logout') }}">
               <input

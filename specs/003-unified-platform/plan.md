@@ -35,3 +35,12 @@ Python 3.11+ (Flask للبيت، FastAPI لـ JoUReady)، Node 22+ (الرادا
 | 2026-12-30 | `pytest platforms/nmis/tests/test_gap_flow.py test_routes_authz.py test_tender_approval.py` | 33 نجح |
 | 2026-12-30 | `pytest packages platforms tools/tests tests/support tests/e2e --ignore=platforms/nmis/full` (بعد الخيط الكامل) | 680 نجح، 2 متخطى |
 | 2026-12-30 | المجموعة كاملة بعد الرادار والتحليل والنشر | 691 نجح، 2 متخطى |
+
+## قرارات النشر (2026-12-30)
+| القرار | السبب |
+|---|---|
+| النشر على VPS المالك في مشروع Docker منفصل `noor-suite` | موافقة المالك المسبقة ثم «انشرها»؛ لا يلمس n8n ولا OpenClaw ولا SearXNG |
+| `deploy/compose.hostinger.yaml` يشغّل `python:3.12-slim` ويجلب commit مثبّتًا | مدير Docker في Hostinger يشغّل `up` بلا `--build`؛ التثبيت على commit يمنع وصول كود غير مُراجع للسيرفر |
+| `NOOR_PUBLIC_ORIGIN` = اسم HTTPS واحد يختاره المالك | قرار المالك «اعملها برابط» (يعدّل المبدأ V للنشر فقط): التطبيق يبقى على 127.0.0.1، وnginx على نفس السيرفر يمرّر اسمًا واحدًا؛ الكوكيز Secure؛ أي قيمة غير `https://host` تمنع التشغيل |
+| gunicorn بعملية واحدة و4 خيوط بدل خادم التطوير | خادم إنتاج؛ عملية واحدة لأن رموز CSRF قبل الدخول في الذاكرة |
+| حد محاولات الدخول في nginx (10 في الدقيقة لكل عنوان) | الرابط عام؛ كلمات المرور عشوائية طويلة، والحد طبقة إضافية |

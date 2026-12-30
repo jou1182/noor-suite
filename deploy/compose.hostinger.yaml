@@ -27,7 +27,7 @@ services:
           rm -rf $$APP.tmp && mkdir -p $$APP.tmp
           python -c "import io,sys,tarfile,urllib.request; d=urllib.request.urlopen('https://codeload.github.com/jou1182/noor-suite/tar.gz/'+sys.argv[1],timeout=120).read(); tarfile.open(fileobj=io.BytesIO(d)).extractall(sys.argv[2], filter='data')" $$REF $$APP.tmp
           rm -rf $$APP && mv $$APP.tmp/noor-suite-$$REF $$APP && rm -rf $$APP.tmp
-          pip install --disable-pip-version-check -q --root-user-action=ignore --target $$APP/site flask jsonschema python-docx cryptography==50.0.2
+          pip install --disable-pip-version-check -q --root-user-action=ignore --target $$APP/site flask jsonschema python-docx cryptography==50.0.2 gunicorn==23.0.0
           touch $$APP/.ready
         fi
         chown -R 10001:10001 /data

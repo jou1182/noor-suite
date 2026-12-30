@@ -15,7 +15,7 @@ COPY config ./config
 COPY samples ./samples
 COPY tests/support/no_network ./tests/support/no_network
 COPY deploy/entrypoint.sh ./deploy/entrypoint.sh
-RUN pip install --no-cache-dir flask jsonschema python-docx "cryptography==50.0.2" \
+RUN pip install --no-cache-dir flask jsonschema python-docx "cryptography==50.0.2" "gunicorn==23.0.0" \
     && pip install --no-cache-dir -e packages/noor_contracts -e packages/noor_identity \
        -e packages/noor_sso/python \
     && useradd --create-home --uid 10001 noor \

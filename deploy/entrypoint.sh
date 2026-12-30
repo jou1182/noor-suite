@@ -29,4 +29,6 @@ export NOOR_DATA_DIR="$DATA/db" NOOR_EXCHANGE_DIR="$DATA/exchange" NOOR_IDENTITY
        NOOR_RADAR_DB="$DATA/radar.sqlite"
 python -m noor_identity build --identity-dir "$NOOR_IDENTITY_DIR" >/dev/null
 [ -f "$NOOR_DATA_DIR/noor.sqlite3" ] || python -m noor_registry.seed
-exec python -m noor_registry.app
+# One process (the pre-login CSRF tokens live in memory), a few threads, logs to stdout.
+exec python -m gunicorn --bind 127.0.0.1:5310 --workers 1 --threads 4 --timeout 120 \
+  --access-logfile - --error-logfile - "noor_registry.app:create_app()"

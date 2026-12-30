@@ -189,8 +189,8 @@ def init_security(app: Flask, config) -> None:
         SESSION_COOKIE_NAME="noor_flash",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
-        # The local demo runs on plain HTTP loopback; cookies remain host-only.
-        SESSION_COOKIE_SECURE=False,
+        # Plain HTTP on loopback; Secure once the owner opens the home on HTTPS.
+        SESSION_COOKIE_SECURE=sso.COOKIE_SECURE,
         SESSION_COOKIE_PATH="/",
     )
 
@@ -263,12 +263,12 @@ def init_security(app: Flask, config) -> None:
     @app.after_request
     def security_headers(response):
         """Attach the hardening headers to every response."""
-        if request.host.lower() != 'noor.localhost:5310':
+        if request.host.lower() != sso.HOME_HOST:
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Referrer-Policy"] = REFERRER_POLICY
             response.headers["Cache-Control"] = "no-store"
             response.headers.pop('X-Frame-Options', None)
-            response.headers['Content-Security-Policy'] = "frame-ancestors http://noor.localhost:5310"
+            response.headers['Content-Security-Policy'] = "frame-ancestors " + sso.HOME_ORIGIN
             return response
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -281,12 +281,14 @@ def init_security(app: Flask, config) -> None:
         )
         raw = getattr(g, 'issue_sid', None)
         if raw:
-            response.set_cookie('noor_sid', raw, httponly=True, samesite='Strict', path='/')
+            response.set_cookie('noor_sid', raw, httponly=True, samesite='Strict', path='/',
+                                secure=sso.COOKIE_SECURE)
             response.delete_cookie('noor_pre', path='/')
         elif getattr(g, 'clear_sid', False):
             response.delete_cookie('noor_sid', path='/')
         elif getattr(g, 'pre_id', None) and not request.cookies.get('noor_pre'):
-            response.set_cookie('noor_pre', g.pre_id, httponly=True, samesite='Strict', path='/')
+            response.set_cookie('noor_pre', g.pre_id, httponly=True, samesite='Strict', path='/',
+                                secure=sso.COOKIE_SECURE)
         return response
 
 

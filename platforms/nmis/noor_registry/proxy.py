@@ -10,7 +10,7 @@ from . import sso
 from .authz import load_user
 from .platforms_registry import BROWSER_ORIGINS
 
-HOME_HOST = 'noor.localhost:5310'
+HOME_HOST = sso.HOME_HOST
 LOCAL_ALIASES = {'localhost:5310', '127.0.0.1:5310'}
 HOP_HEADERS = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
                'te', 'trailers', 'transfer-encoding', 'upgrade', 'host', 'content-length'}
@@ -38,7 +38,8 @@ def route_host():
         if not psid:
             abort(403)
         response = redirect('/', code=302)
-        response.set_cookie('noor_psid', psid, httponly=True, samesite='Strict', path='/')
+        response.set_cookie('noor_psid', psid, httponly=True, samesite='Strict', path='/',
+                            secure=sso.COOKIE_SECURE)
         return response
     if request.path.startswith('/__noor/'):
         abort(404)

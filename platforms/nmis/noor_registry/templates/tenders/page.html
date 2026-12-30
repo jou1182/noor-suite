@@ -142,6 +142,28 @@ endblock %} {% block content %}
     {% endif %}
   </section>
 
+  <section aria-labelledby="analysis-h">
+    <h2 id="analysis-h">النظرة الأولى على الكراسة</h2>
+    {% if analysis %}
+    <p>عامة وبلا أحكام بالدليل — ملف الكراسة: <span dir="ltr">{{ analysis.rfp_name }}</span></p>
+    <ul>
+      <li>إحالات الكود السعودي: {{ analysis.result.sbc_refs | join('، ') or 'لا شيء ظاهر' }}</li>
+      <li>تواريخ مذكورة: {{ analysis.result.dates | join('، ') or 'لا شيء ظاهر' }}</li>
+      <li>أنشطة مقترحة: {% for s in analysis.result.suggested_activities %}[{{ s.code }}] {{ s.title }}{% if not loop.last %}، {% endif %}{% else %}لا اقتراح{% endfor %}</li>
+    </ul>
+    {% else %}
+    <p>لا تحليل بعد.</p>
+    {% endif %}
+    {% if can_review %}
+    <form method="post" action="{{ url_for('analysis.analyze', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <label for="qa-rfp-name">اسم ملف الكراسة في مجلد التبادل (.docx)</label>
+      <input id="qa-rfp-name" name="rfp_name" dir="ltr" />
+      <button type="submit">حلّل الكراسة (نظرة أولى)</button>
+    </form>
+    {% endif %}
+  </section>
+
   <section aria-labelledby="versions-h">
     <h2 id="versions-h">إصدارات العرض</h2>
     {% if versions %}

@@ -54,6 +54,11 @@ def test_single_thread_end_to_end(thread_env, client_for):
                            (tender_id,))[0][0]
     assert template_tasks > 0
 
+    # Stage 2: booklet first look suggests activity codes for the build form
+    assert post(pm, f"/tenders/{tender_id}/analyze", rfp_name="rfp.docx").status_code == 302
+    page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
+    assert "SBC 801-2018" in page and "[001]" in page
+
     # W3 ATPAS build
     response = post(pm, f"/tenders/{tender_id}/build", project_type="water_network",
                     activity_codes="001,002,003,004")

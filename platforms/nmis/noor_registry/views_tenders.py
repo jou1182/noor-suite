@@ -62,6 +62,13 @@ def list_tenders():
     return render_template("tenders/list.html", tenders=tenders)
 
 
+def _latest_analysis(tender_id):
+    from flask import current_app
+
+    from .views_analysis import latest
+    return latest(current_app.config["NOOR_CONFIG"], tender_id)
+
+
 @bp.get("/tenders/<tender_id>")
 @login_required
 def tender_page(tender_id):
@@ -106,6 +113,9 @@ def tender_page(tender_id):
         "can_build": row["status"] == "accepted" and _allowed(conn, tender_id, "request_build"),
         "can_review": row["status"] == "accepted" and _allowed(conn, tender_id, "run_review"),
         "project_types": PROJECT_TYPES,
-        "activity_codes_text": ",".join(json.loads(row["activity_codes"] or "[]")),
+        "analysis": _latest_analysis(tender_id),
+        "activity_codes_text": ",".join(json.loads(row["activity_codes"] or "[]"))
+        or ",".join(s["code"] for s in ((_latest_analysis(tender_id) or {}).get("result", {})
+                                         .get("suggested_activities", []))),
     }
     return render_template("tenders/page.html", **context)

@@ -106,6 +106,8 @@
         <p><strong>{{ gng.score }}</strong> من 100 <span class="muted">(تقدير أولي، والقرار ليك)</span></p>
         <meter class="score" min="0" max="100" low="45" high="70" optimum="90" value="{{ gng.score }}">{{ gng.score }}</meter>
         <ul>{% for pts, out_of, why in gng.factors %}<li>{{ why }} <span class="muted ltr">{{ pts }}/{{ out_of }}</span></li>{% endfor %}</ul>
+        {% if client %}<p class="hint">مع {{ client.entity }}: {{ client.tenders }} منافسة على المنصة{% if client.decided %}، اتحسم منها {{ client.decided }} وكسبنا {{ client.won }} ({{ client.rate }}%){% if client.usual_winner %}، واللي بيكسب غالبًا {{ client.usual_winner }}{% endif %}{% endif %}.</p>
+        {% for l in client.lessons %}<p class="muted">درس سابق معاهم: {{ l }}</p>{% endfor %}{% endif %}
       </div>
       <div class="criterion{% if assets.missing or assets.expiring %} gate{% endif %}">
         <h3>مستندات الشركة للتقديم</h3>
@@ -183,7 +185,7 @@
     <div class="table-wrap"><table><thead><tr><th scope="col">الوظيفة</th><th scope="col">الخبرة</th><th scope="col">سيرة ذاتية في الخزنة</th><th scope="col">يتأكد عليه</th></tr></thead>
       <tbody>{% for s in matrix.staffing %}<tr><td>{{ s.role }} <span class="muted ltr">{{ s.refs | join(', ') }}</span></td>
         <td>{% if s.years %}{{ s.years }} سنة على الأقل{% else %}<span class="muted">مش محددة</span>{% endif %}</td>
-        <td>{% if s.cvs %}{{ s.cvs | join('، ') }}{% else %}<strong>ناقصة</strong>{% endif %}</td>
+        <td>{% if s.status == 'OK' %}{{ s.cvs | join('، ') }}{% elif s.status == 'WEAK_MATCH' %}{{ s.cvs | join('، ') }} <span class="muted">· المسمى مطابق والخبرة أقل أو مش مكتوبة في الاسم</span>{% else %}<strong>ناقصة</strong>{% endif %}</td>
         <td>{{ s.stress | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
     {% endif %}
     <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>

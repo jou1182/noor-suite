@@ -60,12 +60,18 @@ def library():
     plans = {t: knowledge.activity_plan(t) for t in PROJECT_TYPES}
     with knowledge.open_kb(_config().data_dir) as kb:
         evidence = knowledge.evidence_rows(kb)
+        clients = [c for c in knowledge.client_profiles(db(), kb) if c["decided"]]
     me = user()
     return render_template(
         "knowledge/library.html", plans=plans, project_types=PROJECT_TYPES,
         project_type_labels=PROJECT_TYPE_AR, standards=knowledge.STANDARDS,
         standards_source=knowledge.STANDARDS_SOURCE, project_map=knowledge.PROJECT_MAP,
-        registry_loaded=bool(knowledge.load_registry()), evidence=evidence,
+        registry_loaded=bool(knowledge.load_registry()), evidence=evidence, entities=knowledge.ENTITIES,
+        clients=clients,
+        vault={"live": sum(1 for e in evidence if not e["expired"]), "expired": sum(1 for e in evidence if e["expired"]),
+               "soon": sum(1 for e in evidence if e["soon"]),
+               "missing": sorted(k for k in knowledge.ALWAYS_REQUIRED
+                                 if not any(e["kind"] == k and not e["expired"] for e in evidence))},
         kinds=knowledge.EVIDENCE_KINDS, groups=knowledge.EVIDENCE_GROUPS, kind_group=knowledge.KIND_GROUP,
         sectors=knowledge.SECTOR_LABELS, outcomes=_outcomes(),
         lessons=knowledge.lessons(db()), can_edit=bool(me and me.kind == "proposal_manager"))
@@ -124,7 +130,10 @@ def add_evidence():
         return message("تاريخ الصلاحية بالشكل 2027-06-30.", 400)
     if data_class not in ("real", "synthetic"):
         return message("نوع البيانات مش معروف.", 400)
-    file_name = None
+    entity = form.get("entity", "self")
+    if entity not in knowledge.ENTITIES:
+        return message("الكيان المالك مش معروف.", 400)
+    file_name = digest = None
     upload = request.files.get("file")
     if upload is not None and upload.filename and not valid_until:
         valid_until = expiry_from_name(upload.filename)
@@ -135,6 +144,12 @@ def add_evidence():
             lower.endswith(".docx") and data.startswith(b"PK\x03\x04"))
         if len(data) > MAX_FILE or not ok:
             return message("الملف لازم يكون PDF أو Word سليم، وأقل من 20 ميجا.", 400)
+        import hashlib
+        digest = hashlib.sha256(data).hexdigest()
+        with knowledge.open_kb(_config().data_dir) as kb:
+            same = kb.execute("SELECT title FROM evidence WHERE sha256 = ?", (digest,)).fetchone()
+        if same is not None:   # the owner's D-13: the same file under a new name is still the same file
+            return message(f"الملف ده مرفوع قبل كده باسم «{same['title']}».", 409)
         folder = Path(_config().data_dir) / "evidence"
         folder.mkdir(exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
@@ -142,8 +157,9 @@ def add_evidence():
         (folder / file_name).write_bytes(data)
     with knowledge.open_kb(_config().data_dir) as kb:
         kb.execute("INSERT INTO evidence (kind, title, issuer, sector, valid_until, file_name, data_class,"
-                   " added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                   (kind, title, issuer, sector, valid_until, file_name, data_class, me.user_id, utc_now()))
+                   " added_by, added_at, entity, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (kind, title, issuer, sector, valid_until, file_name, data_class, me.user_id, utc_now(),
+                    entity, digest))
     flash(f"اتضاف «{title}» لخزنة الأدلة.", "info")
     return redirect(url_for("knowledge.library") + "#evidence")
 

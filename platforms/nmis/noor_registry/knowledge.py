@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sqlite3
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -122,10 +123,18 @@ CREATE TABLE IF NOT EXISTS ai_notes (
 """
 
 
+ENTITIES = {"self": "الشركة نفسها", "sister": "شركة شقيقة", "parent": "الشركة الأم"}
+_ADDED_COLUMNS = (("evidence", "entity", "TEXT NOT NULL DEFAULT 'self'"), ("evidence", "sha256", "TEXT"))
+
+
 def open_kb(data_dir) -> sqlite3.Connection:
     conn = sqlite3.connect(str(Path(data_dir) / KB_FILENAME))
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    for table, column, decl in _ADDED_COLUMNS:   # columns added after the first release: add in place
+        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}  # noqa: S608 - fixed names
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
     return conn
 
 
@@ -366,18 +375,20 @@ def proposal_outline(criteria: list[dict]) -> list[dict]:
     return sections
 
 
-ROLE_STEMS = {
-    "مدير المشروع": ("مدير مشروع", "مدير المشروع"),
-    "مهندس موقع": ("مهندس موقع", "مهندس الموقع", "مهندس تنفيذ"),
-    "مهندس تخطيط": ("تخطيط", "جدول زمني", "برايمافيرا", "primavera"),
-    "مهندس جودة": ("مهندس جود", "مسؤول جود", "مدير جود"),
-    "مسؤول سلامة": ("سلام", "hse"),
-    "مساح": ("مساح", "مسح"),
-    "مهندس كهرباء": ("كهرب",),
-    "مهندس ميكانيكا": ("ميكانيك",),
-    "مراقب": ("مراقب",),
+ROLE_STEMS = {   # Arabic and English titles for the same role (the owner's D-40 synonym dictionary)
+    "مدير المشروع": ("مدير مشروع", "مدير المشروع", "project manager", "pm "),
+    "مهندس موقع": ("مهندس موقع", "مهندس الموقع", "مهندس تنفيذ", "site engineer", "resident engineer"),
+    "مهندس تخطيط": ("تخطيط", "جدول زمني", "برايمافيرا", "primavera", "planning", "planner", "scheduler"),
+    "مهندس جودة": ("مهندس جود", "مسؤول جود", "مدير جود", "qa/qc", "qaqc", "quality"),
+    "مسؤول سلامة": ("سلام", "hse", "safety"),
+    "مساح": ("مساح", "مسح", "surveyor", "survey"),
+    "مهندس كهرباء": ("كهرب", "electrical"),
+    "مهندس ميكانيكا": ("ميكانيك", "mechanical"),
+    "مراقب": ("مراقب", "inspector", "supervisor", "foreman"),
 }
-YEARS = re.compile(r"(\d{1,2})\s*(?:سنه|سنوات|سنين|عام|اعوام)")
+LEADERSHIP = {"مدير المشروع"}
+LEAD_MIN_YEARS = 10      # the owner's D-42: leadership roles need at least 10 years
+YEARS = re.compile(r"(\d{1,2})\s*(?:سنه|سنوات|سنين|عام|اعوام|\+?\s*years?|yrs?|y\b)", re.I)
 
 
 def _roles_in(text: str) -> set[str]:
@@ -408,7 +419,42 @@ def staffing_match(regs: dict | None, cvs: list) -> list[dict]:
             asks.setdefault(role, {"role": role, "years": None, "refs": [], "words": set()})["refs"].append(c.get("id"))
     out = []
     for role, ask in sorted(asks.items()):
-        fits = [dict(cv) for cv in cvs if role in _roles_in(cv["title"])]
-        out.append({"role": role, "years": ask["years"], "refs": ask["refs"][:6],
-                    "cvs": [f["title"] for f in fits], "stress": sorted(ask["words"])[:8]})
+        need = max(ask["years"] or 0, LEAD_MIN_YEARS if role in LEADERSHIP else 0) or None
+        fits = []
+        for cv in cvs:
+            if role not in _roles_in(cv["title"]):
+                continue
+            m = YEARS.search(normalize(cv["title"]))
+            fits.append({"title": cv["title"], "years": int(m.group(1)) if m else None})
+        strong = [f for f in fits if need is None or (f["years"] or 0) >= need]
+        status = "OK" if strong else "WEAK_MATCH" if fits else "INSUFFICIENT"
+        out.append({"role": role, "years": need, "refs": ask["refs"][:6], "status": status,
+                    "cvs": [f["title"] for f in (strong or fits)][:3], "stress": sorted(ask["words"])[:8]})
+    return out
+
+
+def client_profiles(registry_conn, kb, entity: str | None = None) -> list[dict]:
+    """What past tenders say about each issuing entity: how many, the result, who usually wins.
+
+    The owner's D-52 (tender memory and client intelligence). Built only from outcomes the team
+    recorded on the platform; an entity with no recorded result shows its tender count alone.
+    """
+    if entity:
+        rows = registry_conn.execute("SELECT tender_id, issuing_entity FROM tenders WHERE issuing_entity = ?",
+                                     (entity,)).fetchall()
+    else:
+        rows = registry_conn.execute("SELECT tender_id, issuing_entity FROM tenders").fetchall()
+    by: dict[str, list[str]] = {}
+    for r in rows:
+        by.setdefault(r["issuing_entity"], []).append(r["tender_id"])
+    outcomes = {r["tender_id"]: dict(r) for r in kb.execute("SELECT * FROM outcomes")}
+    out = []
+    for name, ids in sorted(by.items()):
+        done = [outcomes[i] for i in ids if i in outcomes and outcomes[i]["result"] in ("won", "lost")]
+        wins = sum(1 for o in done if o["result"] == "won")
+        winners = Counter(o["winner"] for o in done if o["result"] == "lost" and o.get("winner"))
+        out.append({"entity": name, "tenders": len(ids), "decided": len(done), "won": wins,
+                    "rate": round(100 * wins / len(done)) if done else None,
+                    "usual_winner": winners.most_common(1)[0][0] if winners else None,
+                    "lessons": [o["lesson"] for o in done if o.get("lesson")][-3:]})
     return out

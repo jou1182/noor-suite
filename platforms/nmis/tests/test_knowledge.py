@@ -86,11 +86,14 @@ def test_staffing_match_reads_roles_years_and_cvs():
          "words": ["مشاريع", "المياه", "مدير"]},
         {"id": "REQ-002", "text": "يلتزم المقاول بتوفير مسؤول سلامة متفرغ", "words": ["متفرغ"]},
     ], "criteria": []}
-    cvs = [{"title": "أحمد علي - مدير مشروع"}, {"title": "سالم - مساح"}]
+    cvs = [{"title": "أحمد علي - مدير مشروع (18 سنة)"}, {"title": "Omar - Project Manager 8 years"},
+           {"title": "سالم - مساح"}]
     out = {r["role"]: r for r in staffing_match(regs, cvs)}
-    assert out["مدير المشروع"]["years"] == 15
-    assert out["مدير المشروع"]["cvs"] == ["أحمد علي - مدير مشروع"]
-    assert out["مسؤول سلامة"]["cvs"] == []
+    assert out["مدير المشروع"]["years"] == 15 and out["مدير المشروع"]["status"] == "OK"
+    assert out["مدير المشروع"]["cvs"] == ["أحمد علي - مدير مشروع (18 سنة)"]
+    assert out["مسؤول سلامة"]["status"] == "INSUFFICIENT"
+    weak = {r["role"]: r for r in staffing_match(regs, cvs[1:])}
+    assert weak["مدير المشروع"]["status"] == "WEAK_MATCH"
 
 
 def test_image_only_pdf_is_flagged_when_no_ocr_engine(tmp_path, monkeypatch):
@@ -139,3 +142,18 @@ def test_rfi_csv_is_excel_safe(nmis_app, client_for):
     tid = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
     resp = pm.get(f"/tenders/{tid}/rfi.csv")
     assert resp.status_code == 200 and resp.data.startswith("\ufeff".encode())
+
+
+def test_same_file_is_not_added_twice_and_entity_is_kept(nmis_app, client_for):
+    import io
+    pm = client_for("pm")
+    pdf = b"%PDF-1.4 synthetic evidence"
+
+    def send(title):
+        return post(pm, "/library/evidence", kind="cr", title=title, entity="sister", data_class="synthetic",
+                    file=(io.BytesIO(pdf), "CR_EXP-01-01-2030.pdf"))
+    assert send("سجل تجاري").status_code == 302
+    second = send("نفس السجل باسم تاني")
+    assert second.status_code == 409 and "مرفوع قبل كده" in second.get_data(as_text=True)
+    page = pm.get("/library").get_data(as_text=True)
+    assert "شركة شقيقة" in page and "2030-01-01" in page

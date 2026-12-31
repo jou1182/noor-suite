@@ -18,6 +18,13 @@
 
 <section class="panel" id="evidence" aria-labelledby="ev-h">
   <div class="panel-head"><h2 id="ev-h">خزنة أصول الشركة</h2><span class="muted">بتتسحب في كل عطاء، مع تنبيه قبل ما أي مستند ينتهي</span></div>
+  <div class="metrics">
+    <div class="metric"><strong>{{ vault.live }}</strong><span>مستند ساري</span></div>
+    <div class="metric"><strong>{{ vault.soon }}</strong><span>بينتهي خلال 60 يوم</span></div>
+    <div class="metric"><strong>{{ vault.expired }}</strong><span>منتهي</span></div>
+    <div class="metric"><strong>{{ vault.missing | length }}</strong><span>مستند نظامي ناقص</span></div>
+  </div>
+  {% if vault.missing %}<p class="warning">ناقص من المستندات اللي بتتطلب في كل عطاء: {% for k in vault.missing %}{{ kinds[k] }}{% if not loop.last %}، {% endif %}{% endfor %}.</p>{% endif %}
   {% for gkey, (glabel, items) in groups.items() %}
   {% set rows = evidence | selectattr('kind', 'in', items | map('first') | list) | list %}
   <h3 class="mt">{{ glabel }}</h3>
@@ -25,7 +32,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">المستند</th><th scope="col">النوع</th><th scope="col">الجهة</th><th scope="col">القطاع</th><th scope="col">ساري لحد</th></tr></thead>
     <tbody>{% for e in rows %}<tr>
-      <td>{{ e.title }}{% if e.data_class == 'synthetic' %} <span class="chip">تجريبي</span>{% endif %}{% if e.file_name %}<span class="next-step">مرفق ملف</span>{% endif %}</td>
+      <td>{{ e.title }}{% if e.data_class == 'synthetic' %} <span class="chip">تجريبي</span>{% endif %}{% if e.entity and e.entity != 'self' %} <span class="chip">{{ entities[e.entity] }}</span>{% endif %}{% if e.file_name %}<span class="next-step">مرفق ملف</span>{% endif %}</td>
       <td>{{ e.kind_label }}</td><td>{{ e.issuer or '—' }}</td><td>{{ e.sector_label }}</td>
       <td>{% if e.valid_until %}<span class="chip {% if e.expired %}chip-deadline late{% elif e.soon %}chip-deadline{% endif %}">{{ e.valid_until }}{% if e.expired %} · منتهي{% elif e.soon %} · قرب ينتهي{% endif %}</span>{% else %}—{% endif %}</td>
     </tr>{% endfor %}</tbody>
@@ -45,6 +52,7 @@
     <div class="field-row">
       <div class="field"><label for="ev-sector">القطاع</label><select id="ev-sector" name="sector"><option value="">عام (كل المشاريع)</option>{% for k, v in sectors.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
       <div class="field"><label for="ev-valid">ساري لحد</label><input id="ev-valid" name="valid_until" type="date" dir="ltr" /><p class="hint">لو اسم الملف فيه EXP-يوم-شهر-سنة بيتقري لوحده.</p></div>
+      <div class="field"><label for="ev-entity">الكيان المالك</label><select id="ev-entity" name="entity">{% for k, v in entities.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><p class="hint">خبرات ومعدات الشقيقة أو الأم بتتقبل مع تنبيه، إلا لو الكراسة منعتها.</p></div>
       <div class="field"><label for="ev-class">نوع البيانات</label><select id="ev-class" name="data_class"><option value="real">حقيقية</option><option value="synthetic">تجريبية</option></select></div>
       <div class="field"><label for="ev-file">الملف (PDF أو Word)</label><input id="ev-file" name="file" type="file" accept=".pdf,.docx" /></div>
     </div>
@@ -83,5 +91,13 @@
   <h3 class="mt">نتائج الترسية</h3>
   <ul>{% for o in outcomes %}<li><span class="ltr">{{ o.tender_id }}</span>: {{ {'won':'كسبناها','lost':'خسرناها','withdrawn':'انسحبنا','cancelled':'اتلغت'}[o.result] }}{% if o.winner %} · الفائز {{ o.winner }}{% endif %}{% if o.lesson %} · {{ o.lesson }}{% endif %}</li>{% endfor %}</ul>
   {% endif %}
+</section>
+
+<section class="panel" id="clients" aria-labelledby="cl-h">
+  <div class="panel-head"><h2 id="cl-h">ذاكرة الجهات</h2><span class="muted">من نتايج الترسية اللي اتسجلت على المنصة</span></div>
+  {% if clients %}
+  <div class="table-wrap"><table><thead><tr><th scope="col">الجهة</th><th scope="col">منافسات</th><th scope="col">اتحسمت</th><th scope="col">كسبنا</th><th scope="col">بيكسب غالبًا</th></tr></thead>
+    <tbody>{% for c in clients %}<tr><td>{{ c.entity }}</td><td>{{ c.tenders }}</td><td>{{ c.decided }}</td><td>{{ c.won }}{% if c.rate is not none %} ({{ c.rate }}%){% endif %}</td><td>{{ c.usual_winner or '—' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">لسه مفيش نتايج ترسية متسجلة. سجّل النتيجة من صفحة المنافسة بعد الترسية، والجدول ده بيتبني لوحده.</p>{% endif %}
 </section>
 {% endblock %}

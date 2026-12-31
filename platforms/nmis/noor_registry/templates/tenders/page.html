@@ -179,7 +179,7 @@
     <div class="panel-head"><h2 id="versions-h">العرض الفني</h2><span class="muted">ATPAS · ملف Word عربي بخط Tajawal</span></div>
     {% if versions %}
     <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong>{% if '"uploaded"' in v.activity_codes %}<span class="chip">مرفوع من الفريق</span>{% else %}<span class="chip">مبني بـ ATPAS</span>{% endif %}<span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span></li>{% endfor %}</ul>
-    {% else %}<p class="muted">لا إصدارات بعد.</p>{% endif %}
+    {% else %}<p class="muted">لسه مفيش إصدار من العرض. ابنيه بـ ATPAS من النموذج تحت، أو ارفع العرض اللي الفريق كتبه في Word.</p>{% endif %}
     {% if plan %}
     <details open><summary><strong>خطة الأنشطة من سجل الأكواد ({{ plan | length }} نشاط)</strong></summary>
       <ol>{% for a in plan %}<li><span class="ltr">{{ a.code_id }}</span> — {{ a.name }}{% if a.dependencies %} <span class="muted">(بعد: <span class="ltr">{{ a.dependencies | join(', ') }}</span>)</span>{% endif %}</li>{% endfor %}</ol>
@@ -297,7 +297,7 @@
     <div class="panel-head"><h2 id="reports-h">المراجعة قبل التقديم</h2><span class="muted">JoUReady · كل ثغرة بدليل من الكراسة</span></div>
     {% if reports %}
     <ul class="gap-list">{% for r in reports %}<li><div class="gap-head"><strong class="ltr">{{ r.report_id }}</strong><span class="muted">على الإصدار {{ r.proposal_version }} · {{ r.approval_state }}</span></div></li>{% endfor %}</ul>
-    {% else %}<p class="muted">لا تقارير بعد.</p>{% endif %}
+    {% else %}<p class="muted">لسه مفيش مراجعة. ارفع الكراسة واختارها هنا، وبعدها راجع آخر إصدار من العرض عليها.</p>{% endif %}
     {% if can_review and versions %}
     <form class="inline-form" method="post" action="{{ url_for('review.run_review', tender_id=tender.tender_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -358,7 +358,7 @@
       </li>
       {% endfor %}
     </ul>
-    {% else %}<p class="muted">لا ثغرات بعد.</p>{% endif %}
+    {% else %}<p class="muted">لسه مفيش ثغرات. بتظهر هنا بعد مراجعة JoUReady، وكل ثغرة بتستنى اعتمادك قبل ما تبقى مهمة.</p>{% endif %}
   </section>
 
   <section class="panel" id="outcome" aria-labelledby="outcome-h">
@@ -385,7 +385,7 @@
       <thead><tr><th scope="col">النوع</th><th scope="col">القرار</th><th scope="col">بواسطة</th><th scope="col">الدور</th><th scope="col">الوقت</th><th scope="col">التحفظات</th></tr></thead>
       <tbody>{% for d in decisions %}<tr><td>{{ d.subject_type }}</td><td>{{ decision_labels.get(d.decision, d.decision) }}</td><td>{{ d.actor_name }}</td><td>{{ d.acting_role }}</td><td class="ltr">{{ d.decided_at }}</td><td>{{ d.reservations or "—" }}</td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">لا قرارات بعد.</p>{% endif %}
+    {% else %}<p class="muted">لسه مفيش قرارات. كل قبول أو اعتماد بيتسجل هنا باسم صاحبه ووقته.</p>{% endif %}
     {% if changes %}
     <h3>سجل التغييرات</h3>
     <ul>{% for c in changes %}<li>{{ c.field }}: «{{ c.old or "—" }}» ← «{{ c.new or "—" }}» ({{ c.source }}، {{ c.at }})</li>{% endfor %}</ul>

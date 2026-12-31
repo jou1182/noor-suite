@@ -78,7 +78,7 @@ ACTIONS: dict[str, frozenset[str]] = {
     "approve_report": frozenset({"review_approver"}),
     "approve_finding": frozenset({"review_approver"}),
     "approve_gaps": frozenset({"review_approver"}),
-    "update_own_task": frozenset({"member"}),
+    "update_own_task": frozenset({"member", "review_approver"}),
     "request_build": frozenset({"approver", "member", "review_approver"}),
     "run_review": frozenset({"approver", "member", "review_approver"}),
     "import_review": frozenset({"approver", "member", "review_approver"}),

@@ -163,6 +163,33 @@ def test_whole_tender_to_final_report(thread_env, client_for):
     assert "مصفوفة التقييم" in page and "هيكل العرض الفني حسب معايير الكراسة" in page and "فحص التناسق" in page
     assert "لوحة الإغلاق" in pm.get(f"/tenders/{tender_id}/fix-pack").get_data(as_text=True)
 
+    # Stage 3, team tasks: the closing board becomes tasks once, each can be handed over and ticked.
+    before = query(app, "SELECT COUNT(*) FROM tasks WHERE tender_id = ?", (tender_id,))[0][0]
+    assert post(pm, f"/tenders/{tender_id}/tasks/from-pack").status_code == 302
+    pack_tasks = query(app, "SELECT task_id, due_at FROM tasks WHERE tender_id = ? AND origin LIKE 'pack:%'",
+                       (tender_id,))
+    assert pack_tasks and query(app, "SELECT COUNT(*) FROM tasks WHERE tender_id = ?", (tender_id,))[0][0] \
+        == before + len(pack_tasks)
+    assert post(pm, f"/tenders/{tender_id}/tasks/from-pack").status_code == 302
+    assert len(query(app, "SELECT 1 FROM tasks WHERE tender_id = ? AND origin LIKE 'pack:%'",
+                     (tender_id,))) == len(pack_tasks)
+    first = pack_tasks[0][0]
+    assert post(pm, f"/tenders/{tender_id}/tasks/{first}/status", status="done").status_code == 302
+    assert query(app, "SELECT status FROM tasks WHERE task_id = ?", (first,))[0][0] == "done"
+    assert post(pm, f"/tenders/{tender_id}/tasks/{first}/status", status="late").status_code == 400
+    assert post(pm, f"/tenders/{tender_id}/tasks/{first}/assign", owner_user_id="nobody").status_code == 400
+    give_membership(app, "ra", tender_id, "review_approver")
+    ra = client_for("ra")
+    assert post(ra, f"/tenders/{tender_id}/tasks/{first}/status", status="open").status_code == 403
+    assert post(ra, f"/tenders/{tender_id}/tasks/from-pack").status_code == 403
+    ra_id = query(app, "SELECT user_id FROM memberships WHERE tender_id = ? AND role = 'review_approver'",
+                  (tender_id,))[0][0]
+    assert post(pm, f"/tenders/{tender_id}/tasks/{first}/assign", owner_user_id=ra_id).status_code == 302
+    assert query(app, "SELECT owner_user_id FROM tasks WHERE task_id = ?", (first,))[0][0] == ra_id
+    assert post(ra, f"/tenders/{tender_id}/tasks/{first}/status", status="open").status_code == 302
+    page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
+    assert "مهام الفريق" in page and "من حزمة الإغلاق" in page and "خلصت" in page
+
     data = json.loads(pm.get(f"/tenders/{tender_id}/report.json").get_data(as_text=True))
     weighted = sum(c["weight"] * c["score"] / 100 for c in data["criteria"] if c["kind"] == "weighted")
     assert data["verdict"]["estimated_score"] == round(weighted, 1) >= data["meta"]["technical_pass_mark"]

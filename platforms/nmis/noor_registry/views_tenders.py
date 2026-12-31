@@ -8,6 +8,7 @@ from pathlib import Path
 from flask import Blueprint, render_template
 
 from .authz import AuthzError, authorize
+from .db import utc_now
 from .registry import ACCEPT_REQUIRED_FIELDS
 from .security import login_required
 from .thread_tools import PROJECT_TYPES  # noqa: E402
@@ -129,6 +130,16 @@ def tender_page(tender_id):
         "rfp_files": _rfp_files(), "project_type_labels": PROJECT_TYPE_AR,
     })
     context.update(_intelligence(row, context.get("analysis")))
+    from .views_approval import task_rights
+    context["task_rights"] = task_rights(conn, tender_id)
+    context["team"] = conn.execute(
+        "SELECT DISTINCT u.user_id, u.display_name FROM memberships m JOIN users u ON u.user_id = m.user_id"
+        " WHERE m.tender_id = ? AND m.role != 'viewer' ORDER BY u.display_name", (tender_id,)).fetchall()
+    now = utc_now()
+    context["task_count"] = {"done": sum(t["status"] == "done" for t in context["tasks"]),
+                             "late": sum(t["status"] == "open" and (t["due_at"] or "9") < now
+                                         for t in context["tasks"])}
+    context["now"] = now
     if not context["activity_codes_text"] and context.get("plan_codes"):
         # Nothing chosen and the booklet suggested nothing: start from the codes registry for the project type.
         context["activity_codes_text"] = ",".join(context["plan_codes"])

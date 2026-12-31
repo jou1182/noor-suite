@@ -434,7 +434,6 @@ def rfi_csv(tender_id):
 @login_required
 def fix_pack(tender_id):
     """The closing pack: what is left before submission, CV alternatives, compliance matrix, plan skeletons."""
-    from .views_tenders import _matrix
     check_tender_id(tender_id)
     try:
         authorize(db(), user(), tender_id, "view")
@@ -443,6 +442,15 @@ def fix_pack(tender_id):
     row = db().execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
     if row is None:
         abort(404)
+    pack = pack_for(tender_id, row)
+    from .views_approval import task_rights
+    return render_template("knowledge/fixpack.html", tender=row, pack=pack, utc_now=utc_now(),
+                           can_plan=task_rights(db(), tender_id)["plan"])
+
+
+def pack_for(tender_id: str, row) -> dict:
+    """The D-51 closing pack of one tender, from its registers, vault, saved checks and latest review."""
+    from .views_tenders import _matrix
     m = _matrix(tender_id) or {}
     with knowledge.open_kb(_config().data_dir) as kb:
         cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
@@ -451,9 +459,8 @@ def fix_pack(tender_id):
         "SELECT f.* FROM findings f JOIN review_reports r ON r.report_id = f.report_id WHERE r.tender_id = ?"
         " AND r.proposal_version = (SELECT MAX(proposal_version) FROM review_reports WHERE tender_id = ?)",
         (tender_id, tender_id))]
-    pack = knowledge.fix_pack(m.get("sheet"), m.get("regs"), m.get("staffing", []), cvs,
+    return knowledge.fix_pack(m.get("sheet"), m.get("regs"), m.get("staffing", []), cvs,
                               saved_consistency(tender_id), assets, findings, m.get("outline"))
-    return render_template("knowledge/fixpack.html", tender=row, pack=pack, utc_now=utc_now())
 
 
 def _report_inputs(tender_id: str):

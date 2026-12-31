@@ -141,18 +141,37 @@
       </form>
     </div>
     {% endif %}
-    <h3 id="tasks-h">المهام</h3>
+    <div class="panel-head"><h3 id="tasks-h">مهام الفريق</h3>
+      {% if tasks %}<span class="muted">{{ task_count.done }} من {{ tasks|length }} خلصت{% if task_count.late %}، و<strong>{{ task_count.late }} متأخرة</strong>{% endif %}</span>{% endif %}
+    </div>
+    {% if task_rights.plan and tender.status == "accepted" %}
+    <form method="post" action="{{ url_for('approval.tasks_from_pack_view', tender_id=tender.tender_id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="secondary">حوّل حزمة الإغلاق لمهام</button>
+      <span class="hint">كل بند لسه مفتوح في الحزمة بيبقى مهمة بمسؤول وموعد، ومن غير تكرار لو دوست تاني.</span>
+    </form>
+    {% endif %}
     {% if tasks %}
     <div class="table-wrap"><table>
-      <thead><tr><th scope="col">المهمة</th><th scope="col">المسؤول</th><th scope="col">الدور</th><th scope="col">الموعد</th><th scope="col">الحالة</th></tr></thead>
-      <tbody>{% for task in tasks %}<tr>
-        <td>{{ task.title }}</td><td>{{ task.owner_name or "—" }}</td>
-        <td>{{ task.owner_role or "—" }}{% if task.origin.endswith(":fallback") %} (إسناد احتياطي: لا عضو مخوّل بعد){% endif %}</td>
-        <td class="ltr">{{ task.due_at or "—" }}</td>
-        <td><span class="chip {% if task.status == 'open' %}chip-deadline{% else %}state-approved{% endif %}">{{ "مفتوحة" if task.status == "open" else "منجزة" }}</span></td>
+      <thead><tr><th scope="col">المهمة</th><th scope="col">المسؤول</th><th scope="col">الموعد</th><th scope="col">الحالة</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
+      <tbody>{% for task in tasks %}{% set late = task.status == "open" and task.due_at and task.due_at < now %}<tr>
+        <td>{{ task.title }}{% if task.origin.startswith("pack:") %} <span class="chip">من حزمة الإغلاق</span>{% elif task.origin.startswith("gap:") %} <span class="chip">من المراجعة</span>{% endif %}</td>
+        <td>{% if task_rights.plan and team %}<form method="post" action="{{ url_for('approval.task_assign', tender_id=tender.tender_id, task_id=task.task_id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <label class="visually-hidden" for="own-{{ task.task_id }}">مسؤول المهمة</label>
+            <select id="own-{{ task.task_id }}" name="owner_user_id">{% for m in team %}<option value="{{ m.user_id }}" {% if m.user_id == task.owner_user_id %}selected{% endif %}>{{ m.display_name }}</option>{% endfor %}</select>
+            <button type="submit" class="secondary">سلّم</button></form>
+          {% else %}{{ task.owner_name or "—" }}{% endif %}
+          {% if task.origin.endswith(":fallback") %}<p class="hint">إسناد احتياطي: لسه مفيش عضو بالدور ده.</p>{% endif %}</td>
+        <td class="ltr">{{ (task.due_at or "—")[:10] }}</td>
+        <td>{% if task.status == "done" %}<span class="chip state-approved">خلصت</span>{% elif late %}<span class="chip chip-deadline">متأخرة</span>{% else %}<span class="chip">مفتوحة</span>{% endif %}</td>
+        <td>{% if task_rights.plan or task.owner_user_id == task_rights.me %}<form method="post" action="{{ url_for('approval.task_status', tender_id=tender.tender_id, task_id=task.task_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="status" value="{{ 'open' if task.status == 'done' else 'done' }}" />
+            <button type="submit" class="secondary">{{ "افتحها تاني" if task.status == "done" else "خلصت" }}</button></form>{% endif %}</td>
       </tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">لا مهام بعد (بتتعمل من القالب عند القبول).</p>{% endif %}
+    {% else %}<p class="muted">لا مهام بعد. بتتعمل من القالب عند القبول، وبعدها تقدر تحوّل حزمة الإغلاق لمهام.</p>{% endif %}
   </section>
 
   <section class="panel stage-section" id="build" aria-labelledby="versions-h">

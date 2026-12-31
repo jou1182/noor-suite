@@ -14,6 +14,10 @@
   <div class="panel-head"><h2 id="fb-h">لوحة الإغلاق</h2><span class="muted">{{ pack.board | length }} بند مفتوح</span></div>
   {% if pack.board %}
   <ol>{% for b in pack.board %}<li><strong>{{ 'عاجل' if b.prio == 1 else 'مهم' }}:</strong> {{ b.what }} <span class="muted">{{ b.next }}</span></li>{% endfor %}</ol>
+  {% if can_plan and tender.status == "accepted" %}<form method="post" action="{{ url_for('approval.tasks_from_pack_view', tender_id=tender.tender_id) }}" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <button type="submit">وزّع البنود دي على الفريق كمهام</button>
+  </form>{% endif %}
   {% else %}<p>مفيش بنود مفتوحة من اللي المنصة شايفاه. ده مش بديل عن مراجعة الإنسان الأخيرة.</p>{% endif %}
 </section>
 

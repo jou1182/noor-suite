@@ -563,3 +563,37 @@ def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: l
             plans.append({"title": title, "heads": heads})
     board.sort(key=lambda b: b["prio"])
     return {"board": board, "alternatives": alternatives, "matrix": matrix, "plans": plans}
+
+
+def past_scores(kb, data_dir, tender_id: str, criteria: list[dict]) -> dict[str, dict]:
+    """The learning loop: for each criterion of this tender, how we scored on similar criteria before.
+
+    Similar means sharing at least two meaningful words with a criterion of an earlier tender whose
+    reviewers recorded a score. Built from the platform's own registers and marks only.
+    """
+    folder = Path(data_dir) / "registers"
+    if not folder.is_dir():
+        return {}
+    marks: dict[str, dict[str, int]] = {}
+    for r in kb.execute("SELECT tender_id, item_id, score FROM marks WHERE score IS NOT NULL AND tender_id != ?",
+                        (tender_id,)):
+        marks.setdefault(r["tender_id"], {})[r["item_id"]] = r["score"]
+    history = []
+    for path in folder.glob("*.json"):
+        tid = path.stem
+        if tid == tender_id or tid not in marks:
+            continue
+        try:
+            regs = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for c in regs.get("criteria", []):
+            if c["id"] in marks[tid]:
+                history.append((set(c.get("words", [])), marks[tid][c["id"]], tid))
+    out = {}
+    for c in criteria:
+        words = set(c.get("words", []))
+        hits = [(score, tid) for w, score, tid in history if len(words & w) >= 2]
+        if hits:
+            out[c["id"]] = {"avg": round(sum(s for s, _ in hits) / len(hits)), "tenders": len({t for _, t in hits})}
+    return out

@@ -254,6 +254,7 @@
             <div class="field"><label for="st-{{ c.id }}">الحكم</label><select id="st-{{ c.id }}" name="status-{{ c.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if c.status == k %}selected{% endif %}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
           </div>
           <p class="hint">معرّض للخطر: {{ c.at_risk }}</p>
+          {% set pastc = (matrix.past or {}).get(c.id) %}{% if pastc %}<p class="hint">في {{ pastc.tenders }} منافسة فاتت، متوسط درجتنا في معيار شبهه {{ pastc.avg }} من 100{% if pastc.avg < 60 %}، فده من نقط ضعفنا المتكررة{% endif %}.</p>{% endif %}
         </div>
       {% endfor %}</div>
       {% if r.requirements %}

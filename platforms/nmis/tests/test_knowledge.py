@@ -250,3 +250,18 @@ def test_consistency_reads_english_tenders_too():
     proposal = "Project duration: 18 months.\nOur team mobilises from Dammam yard to Dhurma."
     kinds = sorted(f["kind"] for f in check(booklet, proposal))
     assert kinds == ["city", "duration"]
+
+
+def test_past_scores_learn_from_earlier_tenders(tmp_path):
+    import json
+
+    from noor_registry import knowledge
+    (tmp_path / "registers").mkdir()
+    (tmp_path / "registers" / "NT-2026-0001.json").write_text(json.dumps({"criteria": [
+        {"id": "E-01", "name": "خطة الجودة والسلامة", "words": ["خطه", "الجوده", "السلامه"], "weight": 20}]}))
+    with knowledge.open_kb(tmp_path) as kb:
+        kb.execute("INSERT INTO marks (tender_id, item_id, score, status, marked_by, marked_at)"
+                   " VALUES ('NT-2026-0001', 'E-01', 45, 'PC', 'pm', 'now')")
+        past = knowledge.past_scores(kb, tmp_path, "NT-2026-0002",
+                                     [{"id": "E-03", "words": ["خطه", "الجوده", "البيئه"]}])
+    assert past == {"E-03": {"avg": 45, "tenders": 1}}

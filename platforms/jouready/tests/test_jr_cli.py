@@ -104,3 +104,28 @@ def test_files_outside_root_are_refused(files, tmp_path_factory):
     with pytest.raises(PermissionError):
         review(root=other, rfp_path=rfp, proposal_path=proposal, tender=TENDER, version=1,
                out_dir=other / "r")
+
+
+def test_international_standards_named_by_the_rfp_are_checked(tmp_path):
+    """003 STD-01: a standard the booklet names by number and the proposal never cites becomes a gap."""
+    rfp_doc = Document()
+    for line in ("يتم دمك طبقات الردم وفق ASTM D-1557 بنسبة لا تقل عن 95%.",
+                 "تكون المواسير طبقًا لـ BS EN 1401-1 وتختبر حسب AWWA C600."):
+        rfp_doc.add_paragraph(line)
+    rfp = tmp_path / "rfp.docx"
+    rfp_doc.save(str(rfp))
+    prop_doc = Document()
+    prop_doc.add_paragraph("الدمك حسب ASTM D1557 والمواسير حسب BS EN 1401-1.")
+    prop = tmp_path / "proposal.docx"
+    prop_doc.save(str(prop))
+    tender = {**TENDER, "activity_codes": []}
+    result = review(root=tmp_path, rfp_path=rfp, proposal_path=prop, tender=tender, version=1,
+                    out_dir=tmp_path / "out")
+    report = json.loads(Path(result["report"]).read_text(encoding="utf-8"))
+    std = {f["message"]: f["result"] for f in report["findings"] if f["criterion_id"] == "STD-01"}
+    assert std == {"العرض بيذكر ASTM D1557 زي الكراسة.": "match", "العرض بيذكر BS EN 1401-1 زي الكراسة.": "match",
+                   "الكراسة بتذكر AWWA C600 والعرض ما ذكرهاش.": "mismatch"}
+    assert "STD-01" in report["checks_run"] and result["mismatches"] == 1
+    texts = {report["rfp_sha256"]: read_docx(tmp_path, rfp).text,
+             report["proposal_sha256"]: read_docx(tmp_path, prop).text}
+    validate(report, "review-report", quote_resolver=texts.get)

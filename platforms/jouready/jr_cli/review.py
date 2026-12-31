@@ -5,6 +5,8 @@ Checks (deterministic, no model):
 * ``SBC-01`` — every Saudi Building Code reference the RFP requires is cited in the proposal,
   with the same edition when the RFP names one. Citations only, not engineering compliance.
 * ``ACT-01`` — every activity code of the tender has its section in the proposal.
+* ``STD-01`` — every international standard the RFP names by number (ASTM, AASHTO, BS EN, ISO,
+  NFPA, ACI, AWWA) is cited in the proposal. Citations only, editions not compared.
 
 Every verdict is ``proposed`` until an authorised person approves it in NMIS (principle I).
 An unreadable file yields ``unverifiable``, never "not found" (principle II).
@@ -26,12 +28,13 @@ from pathlib import Path
 
 from . import seal as seal_mod
 from .docs import Document, Unreadable, read_docx
-from .sbc_refs import extract, first_by_code
+from .sbc_refs import extract, first_by_code, standards
 
-CHECKS = ("SBC-01", "ACT-01")
+CHECKS = ("SBC-01", "ACT-01", "STD-01")
 LIMITATIONS = (
     "فحص إحالات SBC المحدود: يفحص وجود الإحالة وإصدارها فقط، ولا يحقق المطابقة الهندسية.",
     "فحص الأنشطة يتحقق من وجود قسم لكل كود نشاط، ولا يقيّم جودة المحتوى.",
+    "فحص المواصفات الدولية (ASTM وAASHTO وBS EN وISO وNFPA وACI وAWWA) يتحقق من ذكر الرقم فقط، ولا يقارن الإصدار.",
     "كل حكم مقترح حتى يعتمده صاحب الصلاحية في NMIS.",
 )
 
@@ -73,6 +76,24 @@ def _sbc_findings(tender_id: str, rfp: Document, proposal: Document) -> list[dic
                              "sources": [_src("rfp", rfp, need.locator, need.quote),
                                          _src("proposal", proposal, have.locator, have.quote)],
                              "message": f"العرض يحيل إلى {need.key} كما تشترط الكراسة."})
+    return findings
+
+
+def _standard_findings(tender_id: str, rfp: Document, proposal: Document) -> list[dict]:
+    required, cited = standards(rfp), standards(proposal)
+    findings = []
+    for key in sorted(required):
+        need, have = required[key], cited.get(key)
+        fkey = _key(tender_id, "STD-01", key)
+        if have is None:
+            findings.append({"finding_key": fkey, "criterion_id": "STD-01", "result": "mismatch",
+                             "sources": [_src("rfp", rfp, need.locator, need.quote)],
+                             "message": f"الكراسة بتذكر {key} والعرض ما ذكرهاش."})
+        else:
+            findings.append({"finding_key": fkey, "criterion_id": "STD-01", "result": "match",
+                             "sources": [_src("rfp", rfp, need.locator, need.quote),
+                                         _src("proposal", proposal, have.locator, have.quote)],
+                             "message": f"العرض بيذكر {key} زي الكراسة."})
     return findings
 
 
@@ -122,7 +143,8 @@ def review(*, root: Path, rfp_path: Path, proposal_path: Path, tender: dict, ver
         findings = [_unverifiable(tender_id, name, sha[name]) for name in ("rfp", "proposal") if docs[name] is None]
     else:
         findings = _sbc_findings(tender_id, docs["rfp"], docs["proposal"]) + \
-            _activity_findings(tender, docs["rfp"], docs["proposal"])
+            _activity_findings(tender, docs["rfp"], docs["proposal"]) + \
+            _standard_findings(tender_id, docs["rfp"], docs["proposal"])
     report_id = "RR-" + _key(tender_id, str(version), sha["rfp"], sha["proposal"])[:12]
     generated = _now()
     report = {"schema": "noor.review-report/v1", "report_id": report_id, "tender_id": tender_id,

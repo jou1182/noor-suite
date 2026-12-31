@@ -73,10 +73,6 @@ def build(tender: dict, regs: dict, marks: dict, sheet: dict, consistency: dict 
     top = sorted((r for r in sheet.get("rows", []) if r["at_risk"] > 0), key=lambda r: -r["at_risk"])[:3]
     actions = [{"priority": "P1" if b["prio"] == 1 else "P2", "action": f"{b['what'].rstrip('.')}. {b['next']}"}
                for b in pack["board"]]
-    silent = [c for c in regs.get("criteria", []) if (coverage or {}).get(c["id"], {}).get("covered") is False]
-    actions += [{"priority": "P2", "action": f"العرض ساكت تقريبًا عن {c['id']} {c['name'][:100]} (وزن {c['weight']:g}). "
-                                            "اكتب له فقرة صريحة باسم المعيار."}
-                for c in sorted(silent, key=lambda c: -c["weight"])]
     return {
         "meta": {"project": tender["title"], "owner": tender["issuing_entity"], "tender_no": tender["etimad_ref"] or tender["tender_id"],
                  "sector": tender["project_type"] or "", "review_date": date.today().isoformat(), "mode": "full",

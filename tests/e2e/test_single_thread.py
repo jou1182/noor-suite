@@ -253,4 +253,7 @@ def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):
     data = json.loads(pm.get(f"/tenders/{tender_id}/report.json").get_data(as_text=True))
     assert any("العرض ساكت تقريبًا" in a["action"] for a in data["actions"])
     assert data["notes"]["coverage"] and False in data["notes"]["coverage"].values()
+    assert "العرض ساكت تقريبًا" in pm.get(f"/tenders/{tender_id}/fix-pack").get_data(as_text=True)
+    assert sum("العرض ساكت تقريبًا" in a["action"] for a in data["actions"]) == \
+        list(data["notes"]["coverage"].values()).count(False)
     assert pm.get(f"/tenders/{tender_id}/report.json").status_code == 200

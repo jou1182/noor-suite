@@ -611,7 +611,8 @@ PLAN_SKELETONS = {
 
 
 def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: list, consistency: dict | None,
-             assets: dict, findings: list[dict], outline: list[dict] | None) -> dict:
+             assets: dict, findings: list[dict], outline: list[dict] | None,
+             coverage: dict | None = None) -> dict:
     """Everything left to close before submission, in one list, each with the next step.
 
     The owner's D-51 closing pack: a closing board, up to three CV alternatives for each weak role,
@@ -634,6 +635,10 @@ def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: l
     for f in findings:
         if f.get("result") != "match":
             board.append({"prio": 2, "what": f"{f['criterion_id']}: {f['message'][:140]}", "next": "راجع الدليل من الكراسة."})
+    for c in sorted((regs or {}).get("criteria", []), key=lambda c: -(c.get("weight") or 0)):
+        if (coverage or {}).get(c["id"], {}).get("covered") is False:
+            board.append({"prio": 2, "what": f"العرض ساكت تقريبًا عن {c['id']} {c['name'][:100]} (وزن {c.get('weight') or 0:g})",
+                          "next": "اكتب له فقرة صريحة باسم المعيار في القسم اللي بيرد عليه."})
     alternatives = []
     for s in staffing:
         if s["status"] == "OK":

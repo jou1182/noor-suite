@@ -540,7 +540,7 @@ def pack_for(tender_id: str, row) -> dict:
         " AND r.proposal_version = (SELECT MAX(proposal_version) FROM review_reports WHERE tender_id = ?)",
         (tender_id, tender_id))]
     return knowledge.fix_pack(m.get("sheet"), m.get("regs"), m.get("staffing", []), cvs,
-                              saved_consistency(tender_id), assets, findings, m.get("outline"))
+                              saved_consistency(tender_id), assets, findings, m.get("outline"), m.get("coverage"))
 
 
 def _report_inputs(tender_id: str):
@@ -561,7 +561,7 @@ def _report_inputs(tender_id: str):
         (tender_id, tender_id))]
     cons = saved_consistency(tender_id)
     pack = knowledge.fix_pack(m.get("sheet"), m["regs"], m.get("staffing", []), cvs, cons, assets, findings,
-                              m.get("outline"))
+                              m.get("outline"), m.get("coverage"))
     return row, report.build(dict(row), m["regs"], m.get("marks", {}), m.get("sheet", {}), cons, pack, findings,
                              m.get("coverage"))
 

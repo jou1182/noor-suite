@@ -39,7 +39,32 @@ def radar_list():
             rows = []
         finally:
             conn.close()
-    return render_template("tenders/radar.html", rows=rows, configured=path is not None)
+    return render_template("tenders/radar.html", rows=_triage(rows), configured=path is not None)
+
+
+def _triage(rows):
+    """Radar rows with what helps decide before importing: days left, already in the registry, and what
+    the platform remembers about the issuing entity (tenders and wins with it)."""
+    from datetime import date
+
+    from . import knowledge
+    from .views_common import db
+    known = {r["source_ref"]: r["tender_id"] for r in db().execute(
+        "SELECT source_ref, tender_id FROM tenders WHERE source_name = 'radar'")}
+    with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+        memory = {c["entity"]: c for c in knowledge.client_profiles(db(), kb)}
+    out = []
+    today = date.today()
+    for r in rows:
+        row = dict(r)
+        try:
+            row["days_left"] = (date.fromisoformat(str(r["deadline"])[:10]) - today).days
+        except (TypeError, ValueError):
+            row["days_left"] = None
+        row["tender_id"] = known.get(r["reference"])
+        row["memory"] = memory.get(r["agency"])
+        out.append(row)
+    return out
 
 
 @bp.post("/radar/<reference>/send")

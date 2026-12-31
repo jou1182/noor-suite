@@ -12,12 +12,14 @@
   <div class="empty" role="status">قاعدة الرادار غير مضبوطة على هذا الجهاز.</div>
   {% elif rows %}
   <div class="table-wrap"><table>
-    <thead><tr><th scope="col">المرجع</th><th scope="col">العنوان</th><th scope="col">الجهة</th><th scope="col">الإغلاق</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
+    <thead><tr><th scope="col">المرجع</th><th scope="col">العنوان</th><th scope="col">الجهة</th><th scope="col">الإغلاق</th><th scope="col">فاضل</th><th scope="col">معانا قبل كده</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
     <tbody>
       {% for r in rows %}
       <tr>
         <td class="ltr">{{ r.reference }}</td><td>{{ r.title }}</td><td>{{ r.agency }}</td><td class="ltr">{{ r.deadline }}</td>
-        <td><form method="post" action="{{ url_for('radar.radar_send', reference=r.reference) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button type="submit" class="secondary" aria-label="أرسل إلى NMIS: {{ r.title }}">أضفها للسجل</button></form></td>
+        <td>{% if r.days_left is none %}—{% elif r.days_left < 0 %}<span class="muted">قفلت</span>{% elif r.days_left < 10 %}<strong>{{ r.days_left }} يوم</strong>{% else %}{{ r.days_left }} يوم{% endif %}</td>
+        <td>{% if r.memory %}{{ r.memory.tenders }} منافسة{% if r.memory.decided %}، كسبنا {{ r.memory.won }} من {{ r.memory.decided }}{% endif %}{% else %}<span class="muted">أول مرة</span>{% endif %}</td>
+        <td>{% if r.tender_id %}<a href="{{ url_for('tenders.tender_page', tender_id=r.tender_id) }}">في السجل</a>{% else %}<form method="post" action="{{ url_for('radar.radar_send', reference=r.reference) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button type="submit" class="secondary" aria-label="أرسل إلى NMIS: {{ r.title }}">أضفها للسجل</button></form>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>

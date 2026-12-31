@@ -127,6 +127,8 @@ def test_radar_page_sends_candidate_to_import(thread_env, client_for):
     assert (Path(thread_env.config.exchange_dir) / "radar-SYN-NOOR-0003.json").is_file()
     response = post(pm, "/import", filename="radar-SYN-NOOR-0003.json")
     assert response.status_code == 302 and "/tenders/NT-" in response.location
+    page = pm.get("/radar").get_data(as_text=True)
+    assert "في السجل" in page and "يوم" in page
     assert post(pm, "/radar/..%2Fx/send").status_code in (404, 409)
 
 

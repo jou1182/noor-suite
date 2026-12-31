@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 WORKDIR /opt/noor
 # Arabic OCR for scanned booklet pages (image pages only; text pages never go through it).
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/*  # scan:allow=path.posix_home
 COPY packages ./packages
 COPY platforms/nmis/noor_registry ./platforms/nmis/noor_registry
 COPY platforms/atpas ./platforms/atpas

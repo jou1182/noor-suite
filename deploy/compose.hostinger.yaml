@@ -34,10 +34,10 @@ services:
         # read-only). Once per volume; if the mirror is unreachable the app runs on without OCR.
         if [ ! -x /data/ocr/usr/bin/tesseract ]; then
           ( set -e
-            mkdir -p /tmp/apt/lists/partial /tmp/apt/archives/partial /data/ocr.tmp
-            apt-get -qq -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o Dir::Cache::archives=/tmp/apt/archives -o Debug::NoLocking=1 -o APT::Sandbox::User=root update
-            apt-get -qq -y -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o Dir::Cache::archives=/tmp/apt/archives -o Debug::NoLocking=1 -o APT::Sandbox::User=root --download-only --no-install-recommends install tesseract-ocr tesseract-ocr-ara
-            for d in /tmp/apt/archives/*.deb; do dpkg -x "$$d" /data/ocr.tmp; done
+            mkdir -p /tmp/apt/lists/partial /tmp/apt/archives/partial /data/ocr.tmp  # scan:allow=path.posix_home
+            apt-get -qq -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o Dir::Cache::archives=/tmp/apt/archives -o Debug::NoLocking=1 -o APT::Sandbox::User=root update  # scan:allow=path.posix_home
+            apt-get -qq -y -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o Dir::Cache::archives=/tmp/apt/archives -o Debug::NoLocking=1 -o APT::Sandbox::User=root --download-only --no-install-recommends install tesseract-ocr tesseract-ocr-ara  # scan:allow=path.posix_home
+            for d in /tmp/apt/archives/*.deb; do dpkg -x "$$d" /data/ocr.tmp; done  # scan:allow=path.posix_home
             mv /data/ocr.tmp /data/ocr ) || echo "noor: OCR engine not installed (app runs without OCR)"
         fi
         export PATH=/data/ocr/usr/bin:$$PATH LD_LIBRARY_PATH=/data/ocr/usr/lib/x86_64-linux-gnu:/data/ocr/usr/lib/x86_64-linux-gnu/blas:/data/ocr/usr/lib/x86_64-linux-gnu/lapack

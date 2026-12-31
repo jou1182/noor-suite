@@ -174,9 +174,12 @@ def _intelligence(row, analysis):
         notes = [dict(r) for r in kb.execute(
             "SELECT * FROM ai_notes WHERE tender_id = ? ORDER BY note_id DESC LIMIT 3", (row["tender_id"],))]
         outcome = kb.execute("SELECT * FROM outcomes WHERE tender_id = ?", (row["tender_id"],)).fetchone()
+        spend = kb.execute("SELECT COUNT(*) AS runs, COALESCE(SUM(usd), 0) AS usd,"
+                           " COALESCE(SUM(tokens_in + tokens_out), 0) AS tokens FROM ai_runs WHERE tender_id = ?",
+                           (row["tender_id"],)).fetchone()
     agents = json.loads(Path(__file__).with_name("agents.ar.json").read_text(encoding="utf-8"))["stages"]
     return {
-        "gng": gng, "assets": assets, "ai_notes": notes, "outcome": outcome,
+        "gng": gng, "assets": assets, "ai_notes": notes, "outcome": outcome, "ai_spend": dict(spend),
         "plan": plan, "plan_codes": knowledge.plan_categories(plan, licensed),
         "standards": knowledge.standards_for(row["project_type"]), "standards_source": knowledge.STANDARDS_SOURCE,
         "lessons": knowledge.lessons_by_criterion(db()),

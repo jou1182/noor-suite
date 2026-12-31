@@ -185,6 +185,7 @@ def save_ai_settings():
         return redirect(url_for("knowledge.ai_settings"))
     ai_provider.save(_config().data_dir, {"mode": mode, "base_url": base_url if mode != "none" else "",
                                           "model": model if mode != "none" else "", "api_key": key,
+                                          **ai_provider.parse_prices(request.form),
                                           "set_by": me.user_id, "set_at": utc_now()})
     flash("اتحفظ اختيار مزود الذكاء الاصطناعي.", "info")
     return redirect(url_for("knowledge.ai_settings"))
@@ -316,7 +317,7 @@ def ai_summary(tender_id):
     except Exception:  # noqa: BLE001 - the resolver raises several kinds; all mean "not usable"
         return message("اختار ملف كراسة موجود.", 409)
     try:
-        text = ai_provider.summarize_requirements(settings, _docx_text(rfp))
+        text, run = ai_provider.summarize_requirements(settings, _docx_text(rfp))
     except ai_provider.ProviderError as exc:
         flash(str(exc), "error")
         return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#analysis")
@@ -324,5 +325,10 @@ def ai_summary(tender_id):
         kb.execute("INSERT INTO ai_notes (tender_id, rfp_name, provider, model, text, created_by, created_at)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                    (tender_id, rfp.name, settings["mode"], settings["model"], text, me.user_id, utc_now()))
-    flash("اتعمل ملخص المتطلبات. راجعه قبل ما تعتمد عليه.", "info")
+        kb.execute("INSERT INTO ai_runs (tender_id, task, provider, model, tokens_in, tokens_out, usd, measured,"
+                   " ran_by, ran_at) VALUES (?, 'requirements_summary', ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (tender_id, settings["mode"], settings["model"], run["tokens_in"], run["tokens_out"], run["usd"],
+                    1 if run["measured"] else 0, me.user_id, utc_now()))
+    flash(f"اتعمل ملخص المتطلبات ({run['tokens_in'] + run['tokens_out']:,} رمز، {run['usd']:.3f}$)."
+          " راجعه قبل ما تعتمد عليه.", "info")
     return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#analysis")

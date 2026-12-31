@@ -87,6 +87,8 @@
       <div class="field"><label for="ai-rfp">الكراسة</label><select id="ai-rfp" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></div>
       <button type="submit" class="secondary" {% if ai.mode == 'none' %}disabled{% endif %}>لخّص المتطلبات بالذكاء الاصطناعي</button>
     </form>
+    {% if ai.mode != 'none' %}<p class="hint">سقف التكلفة لكل تشغيل {{ '%.2f' % ai.cost_cap }}$؛ لو التقدير من نص الكراسة الفعلي عدّاه المنصة بتوقف قبل ما تصرف.{% if ai.mode == 'local' %} النموذج المحلي ببلاش.{% endif %}</p>{% endif %}
+    {% if ai_spend.runs %}<p class="hint">اللي اتصرف على المنافسة دي: {{ '%.3f' % ai_spend.usd }}$ في {{ ai_spend.runs }} تشغيل ({{ '{:,}'.format(ai_spend.tokens) }} رمز).</p>{% endif %}
     {% if ai.mode == 'none' %}<p class="hint">فعّل مزود الذكاء من الإعدادات الأول. {% if current_user.kind == 'proposal_manager' %}<a href="{{ url_for('knowledge.ai_settings') }}">افتح الإعدادات</a>{% endif %}</p>
     {% elif ai.mode == 'cloud' %}<p class="hint">المزود سحابي: نص الكراسة هيتبعت له.</p>{% endif %}
     {% endif %}

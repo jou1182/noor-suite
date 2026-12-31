@@ -77,6 +77,19 @@ CREATE TABLE IF NOT EXISTS evidence (
     added_by TEXT NOT NULL,
     added_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ai_runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tender_id TEXT NOT NULL,
+    task TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    tokens_in INTEGER NOT NULL,
+    tokens_out INTEGER NOT NULL,
+    usd REAL NOT NULL,
+    measured INTEGER NOT NULL,
+    ran_by TEXT NOT NULL,
+    ran_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outcomes (
     tender_id TEXT PRIMARY KEY,
     result TEXT NOT NULL CHECK (result IN ('won', 'lost', 'withdrawn', 'cancelled')),

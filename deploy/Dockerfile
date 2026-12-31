@@ -5,6 +5,9 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 WORKDIR /opt/noor
+# Arabic OCR for scanned booklet pages (image pages only; text pages never go through it).
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara \
+    && rm -rf /var/lib/apt/lists/*
 COPY packages ./packages
 COPY platforms/nmis/noor_registry ./platforms/nmis/noor_registry
 COPY platforms/atpas ./platforms/atpas
@@ -15,7 +18,7 @@ COPY config ./config
 COPY samples ./samples
 COPY tests/support/no_network ./tests/support/no_network
 COPY deploy/entrypoint.sh ./deploy/entrypoint.sh
-RUN pip install --no-cache-dir flask jsonschema python-docx "pypdf==7.4.2" "cryptography==50.0.2" "gunicorn==23.0.0" \
+RUN pip install --no-cache-dir flask jsonschema python-docx "pypdf==7.4.2" "pypdfium2==5.16.1" "pillow==13.0.0" "cryptography==50.0.2" "gunicorn==23.0.0" \
     && pip install --no-cache-dir -e packages/noor_contracts -e packages/noor_identity \
        -e packages/noor_sso/python \
     && useradd --create-home --uid 10001 noor \

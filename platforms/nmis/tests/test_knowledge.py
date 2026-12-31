@@ -105,3 +105,16 @@ def test_image_only_pdf_is_flagged_when_no_ocr_engine(tmp_path, monkeypatch):
     regs = booklet._registers_pdf(pdf)
     assert regs["scan"]["scanned"] == [1] and regs["scan"]["still_need_ocr"] == [1]
     assert any("Tesseract" in n for n in regs["notes"])
+
+
+def test_ai_cost_gate_stops_before_spending():
+    import pytest
+    from noor_registry import ai_provider
+    cloud = {"mode": "cloud", "base_url": "https://api.example.com/v1", "model": "m", "api_key": "x" * 12,
+             "price_in": 900.0, "price_out": 900.0, "cost_cap": 0.01}
+    est = ai_provider.estimate(cloud, "نص " * 3000)
+    assert est["usd"] > est["cap"]
+    with pytest.raises(ai_provider.ProviderError, match="السقف"):
+        ai_provider.summarize_requirements(cloud, "نص " * 3000)
+    local = dict(cloud, mode="local", base_url="http://127.0.0.1:11434/v1")
+    assert ai_provider.estimate(local, "نص " * 3000)["usd"] == 0

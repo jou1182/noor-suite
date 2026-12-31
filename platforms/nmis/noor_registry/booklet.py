@@ -134,11 +134,11 @@ OCR_PAGE_SECONDS = 90
 
 
 def ocr_engine() -> str | None:
-    """Tesseract with Arabic + pdftoppm, when this machine has them (the owner's PC usually can)."""
+    """Tesseract with Arabic, when this machine has it (the owner's PC, or the server's own copy)."""
     import shutil
     import subprocess
-    tess, render = shutil.which("tesseract"), shutil.which("pdftoppm")
-    if not tess or not render:
+    tess = shutil.which("tesseract")
+    if not tess or not (_has_pdfium() or shutil.which("pdftoppm")):
         return None
     try:
         langs = subprocess.run([tess, "--list-langs"], capture_output=True, text=True, timeout=20,  # noqa: S603 - fixed argv, no shell
@@ -148,21 +148,46 @@ def ocr_engine() -> str | None:
     return "tesseract" if "ara" in langs.stdout.split() else None
 
 
+def _has_pdfium() -> bool:
+    try:
+        import pypdfium2  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _render_page(path: Path, page_no: int, png: Path) -> None:
+    """One page to a 200 dpi PNG: pypdfium2 in-process, pdftoppm otherwise."""
+    import shutil
+    import subprocess
+    if _has_pdfium():
+        import pypdfium2
+        doc = pypdfium2.PdfDocument(str(path))
+        try:
+            doc[page_no - 1].render(scale=200 / 72).to_pil().save(png)
+        finally:
+            doc.close()
+        return
+    render = shutil.which("pdftoppm")
+    if not render:
+        raise OSError("no PDF renderer")
+    argv = [render, "-r", "200", "-f", str(page_no), "-l", str(page_no), "-png", "-singlefile",
+            str(path), str(png.with_suffix(""))]
+    subprocess.run(argv, capture_output=True, timeout=OCR_PAGE_SECONDS, check=True)  # noqa: S603 - fixed argv
+
+
 def _ocr_page(path: Path, page_no: int) -> list[str]:
     import shutil
     import subprocess
     import tempfile
-    render, tess = shutil.which("pdftoppm"), shutil.which("tesseract")
-    if not render or not tess:
+    tess = shutil.which("tesseract")
+    if not tess:
         raise OSError("OCR tools missing")
     with tempfile.TemporaryDirectory() as tmp:
-        stem = Path(tmp) / "p"
-        # argv lists with absolute tool paths, no shell; the PDF path is the app's own upload file.
-        render_argv = [render, "-r", "200", "-f", str(page_no), "-l", str(page_no), "-png", "-singlefile",
-                       str(path), str(stem)]
-        subprocess.run(render_argv, capture_output=True, timeout=OCR_PAGE_SECONDS, check=True)  # noqa: S603
-        ocr_argv = [tess, f"{stem}.png", "stdout", "-l", "ara+eng", "--psm", "6"]
-        out = subprocess.run(ocr_argv, capture_output=True, text=True, timeout=OCR_PAGE_SECONDS,  # noqa: S603
+        png = Path(tmp) / "p.png"
+        _render_page(path, page_no, png)
+        argv = [tess, str(png), "stdout", "-l", "ara+eng", "--psm", "6"]
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=OCR_PAGE_SECONDS,  # noqa: S603 - fixed argv
                              check=True)
     return [line.strip() for line in out.stdout.splitlines() if line.strip()]
 
@@ -192,7 +217,7 @@ def read_pdf_pages(path: Path, ocr: bool = True) -> tuple[list[str], dict]:
                                          for t in _ocr_page(path, no)) if len(LETTERS.findall(c)) >= 3)
                 done.append(no)
                 continue
-            except (OSError, subprocess.SubprocessError):
+            except (OSError, ValueError, subprocess.SubprocessError):
                 pass
         failed.append(no)
         lines.extend(line.strip() for line in text.splitlines() if line.strip())

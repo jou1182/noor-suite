@@ -35,6 +35,8 @@ PRESETS = {
 }
 TIMEOUT = 60
 MAX_TEXT = 14000
+OUT_TOKENS_GUESS = 2000          # a requirements summary rarely runs past this
+DEFAULT_CAP_USD = 2.0            # per-call ceiling, the same as the review launcher's run cap
 
 
 class ProviderError(Exception):
@@ -58,7 +60,42 @@ def public_view(settings: dict) -> dict:
     return {"mode": settings.get("mode", "none"), "base_url": settings.get("base_url", ""),
             "model": settings.get("model", ""), "has_key": bool(key),
             "key_hint": ("…" + key[-4:]) if len(key) >= 8 else "",
-            "label": MODE_LABELS.get(settings.get("mode", "none"), "")}
+            "label": MODE_LABELS.get(settings.get("mode", "none"), ""),
+            "price_in": settings.get("price_in", 0.0), "price_out": settings.get("price_out", 0.0),
+            "cost_cap": settings.get("cost_cap", DEFAULT_CAP_USD)}
+
+
+def _num(value, default: float, top: float) -> float:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return default
+    return n if 0 <= n <= top else default
+
+
+def parse_prices(form) -> dict:
+    """USD per million tokens in and out, and the per-call cap, from the owner's form."""
+    return {"price_in": _num(form.get("price_in"), 0.0, 1000), "price_out": _num(form.get("price_out"), 0.0, 1000),
+            "cost_cap": _num(form.get("cost_cap"), DEFAULT_CAP_USD, 100)}
+
+
+def _prompt(booklet_text: str) -> str:
+    return ("أنت مهندس عروض فنية سعودي. اقرأ نص الكراسة التالي واستخرج المتطلبات الفنية التي يجب أن"
+            " يغطيها العرض الفني، في نقاط قصيرة بالعربية، وبعد كل نقطة رقم الفقرة أو العنوان كما ورد."
+            " لا تضف أي متطلب غير موجود في النص، وإذا لم تجد شيئًا فقل ذلك.\n\n" + booklet_text[:MAX_TEXT])
+
+
+def estimate(settings: dict, booklet_text: str) -> dict:
+    """Tokens and dollars before the call, from the real text; local models cost nothing."""
+    from .booklet import estimate_tokens
+    tokens_in = estimate_tokens(_prompt(booklet_text))
+    local = settings.get("mode") == "local"
+    pin = 0.0 if local else float(settings.get("price_in") or 0)
+    pout = 0.0 if local else float(settings.get("price_out") or 0)
+    cost = (tokens_in * pin + OUT_TOKENS_GUESS * pout) / 1e6
+    return {"tokens_in": tokens_in, "tokens_out": OUT_TOKENS_GUESS, "usd": round(cost, 4),
+            "cap": float(settings.get("cost_cap", DEFAULT_CAP_USD)), "priced": local or bool(pin or pout),
+            "cut": len(booklet_text) > MAX_TEXT}
 
 
 def validate(mode: str, base_url: str, model: str) -> str | None:
@@ -116,18 +153,28 @@ def test(settings: dict) -> str:
     return "الاتصال شغال" + (f"، والنماذج المتاحة: {'، '.join(map(str, names))}" if names else ".")
 
 
-def summarize_requirements(settings: dict, booklet_text: str) -> str:
+def summarize_requirements(settings: dict, booklet_text: str) -> tuple[str, dict]:
+    """The requirements summary and its run record (estimate before, actual usage after).
+
+    The call is refused before any spending when the estimate passes the owner's cap.
+    """
     if settings.get("mode", "none") == "none":
         raise ProviderError("اختار مزود الذكاء الاصطناعي الأول من الإعدادات.")
-    prompt = (
-        "أنت مهندس عروض فنية سعودي. اقرأ نص الكراسة التالي واستخرج المتطلبات الفنية التي يجب أن"
-        " يغطيها العرض الفني، في نقاط قصيرة بالعربية، وبعد كل نقطة رقم الفقرة أو العنوان كما ورد."
-        " لا تضف أي متطلب غير موجود في النص، وإذا لم تجد شيئًا فقل ذلك.\n\n"
-        + booklet_text[:MAX_TEXT])
+    est = estimate(settings, booklet_text)
+    if est["usd"] > est["cap"]:
+        raise ProviderError(f"التكلفة المتوقعة {est['usd']:.2f}$ أكبر من السقف {est['cap']:.2f}$، فمتصرفش حاجة."
+                            " ارفع السقف من إعدادات المزود لو عايز تكمل.")
     data = _request(settings, "/chat/completions", {
         "model": settings["model"], "temperature": 0.1,
-        "messages": [{"role": "user", "content": prompt}]})
+        "messages": [{"role": "user", "content": _prompt(booklet_text)}]})
     try:
-        return str(data["choices"][0]["message"]["content"]).strip()[:8000]
+        text = str(data["choices"][0]["message"]["content"]).strip()[:8000]
     except (KeyError, IndexError, TypeError):
         raise ProviderError("رد المزود مش بالشكل المتوقع.") from None
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    tin = int(usage.get("prompt_tokens") or est["tokens_in"])
+    tout = int(usage.get("completion_tokens") or est["tokens_out"])
+    local = settings.get("mode") == "local"
+    usd = 0.0 if local else (tin * float(settings.get("price_in") or 0) + tout * float(settings.get("price_out") or 0)) / 1e6
+    return text, {"tokens_in": tin, "tokens_out": tout, "usd": round(usd, 4), "measured": bool(usage),
+                  "estimate_usd": est["usd"]}

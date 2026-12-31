@@ -128,3 +128,49 @@ def test_radar_page_sends_candidate_to_import(thread_env, client_for):
     response = post(pm, "/import", filename="radar-SYN-NOOR-0003.json")
     assert response.status_code == 302 and "/tenders/NT-" in response.location
     assert post(pm, "/radar/..%2Fx/send").status_code in (404, 409)
+
+
+def test_whole_tender_to_final_report(thread_env, client_for):
+    """003 US1 extended: the same synthetic tender carried on to the closing pack and the final report.
+
+    registers by Python → reviewers' marks → built proposal → consistency check → closing pack →
+    final report (page, constitution JSON, Word) → clarification questions CSV → award outcome.
+    """
+    import io
+
+    from docx import Document
+    app = thread_env
+    pm = client_for("pm")
+    tender_id = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
+    assert post(pm, f"/tenders/{tender_id}/accept", decision="approved").status_code == 302
+
+    assert post(pm, f"/tenders/{tender_id}/registers", booklet="rfp.docx").status_code == 302
+    regs = json.loads((Path(app.config.data_dir) / "registers" / f"{tender_id}.json").read_text(encoding="utf-8"))
+    assert regs["weight_total"] == 100 and regs["passing_mark"] == 70
+    marks = {f"score-{c['id']}": s for c, s in zip(regs["criteria"], ("90", "80", "85", "75"), strict=True)}
+    marks.update({f"status-{c['id']}": "FC" for c in regs["criteria"]})
+    marks.update({f"status-{g['id']}": "FC" for g in regs["gates"]})
+    marks.update({f"status-{q['id']}": "FC" for q in regs["requirements"]})
+    assert post(pm, f"/tenders/{tender_id}/marks", **marks).status_code == 302
+
+    assert post(pm, f"/tenders/{tender_id}/build", project_type="water_network",
+                activity_codes="001,002,003").status_code == 302
+    assert post(pm, f"/tenders/{tender_id}/consistency", rfp_name="rfp.docx").status_code == 302
+
+    page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
+    assert "مصفوفة التقييم" in page and "هيكل العرض الفني حسب معايير الكراسة" in page and "فحص التناسق" in page
+    assert "لوحة الإغلاق" in pm.get(f"/tenders/{tender_id}/fix-pack").get_data(as_text=True)
+
+    data = json.loads(pm.get(f"/tenders/{tender_id}/report.json").get_data(as_text=True))
+    weighted = sum(c["weight"] * c["score"] / 100 for c in data["criteria"] if c["kind"] == "weighted")
+    assert data["verdict"]["estimated_score"] == round(weighted, 1) >= data["meta"]["technical_pass_mark"]
+    assert not data["alerts"] or not any(a["related"] for a in data["alerts"])
+    word = Document(io.BytesIO(pm.get(f"/tenders/{tender_id}/report.docx").data))
+    assert word.styles["Normal"].font.name == "Tajawal"
+
+    csv = pm.get(f"/tenders/{tender_id}/rfi.csv")
+    assert csv.status_code == 200 and csv.data.startswith("\ufeff".encode())
+    assert post(pm, f"/tenders/{tender_id}/outcome", result="won", lesson="منهجية واضحة").status_code == 302
+    entity = query(app, "SELECT issuing_entity FROM tenders WHERE tender_id = ?", (tender_id,))[0][0]
+    library = pm.get("/library").get_data(as_text=True)
+    assert entity in library and "1 (100%)" in library

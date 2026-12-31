@@ -129,6 +129,10 @@ def tender_page(tender_id):
         "rfp_files": _rfp_files(), "project_type_labels": PROJECT_TYPE_AR,
     })
     context.update(_intelligence(row, context.get("analysis")))
+    if not context["activity_codes_text"] and context.get("plan_codes"):
+        # Nothing chosen and the booklet suggested nothing: start from the codes registry for the project type.
+        context["activity_codes_text"] = ",".join(context["plan_codes"])
+        context["codes_from_registry"] = True
     return render_template("tenders/page.html", **context)
 
 

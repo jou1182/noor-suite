@@ -202,7 +202,7 @@
       <div class="field-row mt">
         <div class="field"><label for="project-type">نوع المشروع</label>
           <select id="project-type" name="project_type">{% for t in project_types %}<option value="{{ t }}" {% if t == tender.project_type %}selected{% endif %}>{{ project_type_labels.get(t, t) }}</option>{% endfor %}</select></div>
-        <div class="field"><label for="activity-codes">أكواد الأنشطة (مثال: 001,002)</label><input id="activity-codes" name="activity_codes" dir="ltr" value="{{ activity_codes_text }}" /><p class="hint">اتملت تلقائيًا من تحليل الكراسة، وتقدر تعدّلها.</p></div>
+        <div class="field"><label for="activity-codes">أكواد الأنشطة (مثال: 001,002)</label><input id="activity-codes" name="activity_codes" dir="ltr" value="{{ activity_codes_text }}" /><p class="hint">{% if codes_from_registry %}اتملت من سجل أكواد ATPAS حسب نوع المشروع، وتقدر تعدّلها.{% else %}اتملت تلقائيًا من تحليل الكراسة، وتقدر تعدّلها.{% endif %}</p></div>
       </div>
       <button type="submit">ابنِ العرض الفني</button>
     </form>

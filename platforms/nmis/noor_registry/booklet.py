@@ -125,16 +125,84 @@ def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[\w]{3,}", normalize(text)) if w not in STOP}
 
 
-def read_pdf_lines(path: Path) -> list[str]:
-    """Text lines of a PDF with a text layer (pypdf), Arabic presentation forms folded."""
+LETTERS = re.compile(r"[A-Za-z\u0600-\u06FF]")
+SCANNED_BELOW = 40       # letters on a page under this = image page (scan or photo)
+OCR_MAX_PAGES = 40
+OCR_PCT = re.compile(r"(\d)\s*/(?=\s*\))")   # OCR reads "%" in "(54%)" as "/"
+OCR_NOISE = re.compile(r"[\u200e\u200f\u202a-\u202e|‘’“”©»«_]+")
+OCR_PAGE_SECONDS = 90
+
+
+def ocr_engine() -> str | None:
+    """Tesseract with Arabic + pdftoppm, when this machine has them (the owner's PC usually can)."""
+    import shutil
+    import subprocess
+    tess, render = shutil.which("tesseract"), shutil.which("pdftoppm")
+    if not tess or not render:
+        return None
+    try:
+        langs = subprocess.run([tess, "--list-langs"], capture_output=True, text=True, timeout=20,  # noqa: S603 - fixed argv, no shell
+                               check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return "tesseract" if "ara" in langs.stdout.split() else None
+
+
+def _ocr_page(path: Path, page_no: int) -> list[str]:
+    import shutil
+    import subprocess
+    import tempfile
+    render, tess = shutil.which("pdftoppm"), shutil.which("tesseract")
+    if not render or not tess:
+        raise OSError("OCR tools missing")
+    with tempfile.TemporaryDirectory() as tmp:
+        stem = Path(tmp) / "p"
+        # argv lists with absolute tool paths, no shell; the PDF path is the app's own upload file.
+        render_argv = [render, "-r", "200", "-f", str(page_no), "-l", str(page_no), "-png", "-singlefile",
+                       str(path), str(stem)]
+        subprocess.run(render_argv, capture_output=True, timeout=OCR_PAGE_SECONDS, check=True)  # noqa: S603
+        ocr_argv = [tess, f"{stem}.png", "stdout", "-l", "ara+eng", "--psm", "6"]
+        out = subprocess.run(ocr_argv, capture_output=True, text=True, timeout=OCR_PAGE_SECONDS,  # noqa: S603
+                             check=True)
+    return [line.strip() for line in out.stdout.splitlines() if line.strip()]
+
+
+def read_pdf_pages(path: Path, ocr: bool = True) -> tuple[list[str], dict]:
+    """Text lines of a PDF, page by page: the text layer first, OCR only for image pages.
+
+    Returns the lines and a report: which pages had no text layer, which were read by OCR,
+    and which still need it (no engine on this machine, or past the page cap).
+    """
+    import subprocess
     import unicodedata
 
     from pypdf import PdfReader
-    lines = []
-    for page in PdfReader(str(path)).pages:
+    lines, scanned, done, failed = [], [], [], []
+    engine = ocr_engine() if ocr else None
+    pages = PdfReader(str(path)).pages
+    for no, page in enumerate(pages, start=1):
         text = unicodedata.normalize("NFKC", page.extract_text() or "")
+        if len(LETTERS.findall(text)) >= SCANNED_BELOW:
+            lines.extend(line.strip() for line in text.splitlines() if line.strip())
+            continue
+        scanned.append(no)
+        if engine and len(done) < OCR_MAX_PAGES:
+            try:
+                lines.extend(c for c in (OCR_PCT.sub(r"\1%", OCR_NOISE.sub(" ", unicodedata.normalize("NFKC", t))).strip()
+                                         for t in _ocr_page(path, no)) if len(LETTERS.findall(c)) >= 3)
+                done.append(no)
+                continue
+            except (OSError, subprocess.SubprocessError):
+                pass
+        failed.append(no)
         lines.extend(line.strip() for line in text.splitlines() if line.strip())
-    return lines
+    return lines, {"pages": len(pages), "scanned": scanned, "ocr_pages": done, "still_need_ocr": failed,
+                   "engine": engine}
+
+
+def read_pdf_lines(path: Path) -> list[str]:
+    """Text lines of a PDF with a text layer (pypdf), Arabic presentation forms folded."""
+    return read_pdf_pages(path, ocr=False)[0]
 
 
 GROUP_LINE = re.compile(r"^(\d{1,2})\s+التقييم الفني\s+(.+)$")
@@ -274,7 +342,7 @@ FIN_WEIGHT = re.compile(r"وزن العرض المالي[^0-9]{0,40}(\d{2})")
 
 
 def _registers_pdf(path: Path) -> dict:
-    lines = read_pdf_lines(path)
+    lines, scan = read_pdf_pages(path)
     text = "\n".join(lines).translate(ARABIC_DIGITS)
     criteria, notes = pdf_criteria(lines)
     gates = []
@@ -294,8 +362,16 @@ def _registers_pdf(path: Path) -> dict:
     total = sum(c["weight"] for c in criteria)
     if criteria and abs(total - 100) > 0.01:
         notes.append(f"مجموع الأوزان {total:g} مش 100، والتعارض محتاج حسم قبل المراجعة.")
-    if not lines:
-        notes.append("الملف مفيهوش نص مقروء (غالبًا صور ممسوحة)، ومحتاج OCR قبل الاستخراج.")
+    if scan["ocr_pages"]:
+        notes.append(f"{len(scan['ocr_pages'])} صفحة كانت صور واتقرت بـ OCR عربي؛ راجع الأرقام والأوزان فيها"
+                     " على الأصل، لأن قراءة الصور بتغلط في الأرقام أكتر من النص.")
+    if scan["ocr_pages"] and not criteria:
+        notes.append("جدول المعايير اتقرا كنص من الصورة لكن الأوزان مطلعتش بدقة (الأرقام الصغيرة في خلايا الجدول"
+                     " بتضيع في OCR). دخّل الأوزان من الأصل، أو ارفع نسخة PDF فيها نص أو Word.")
+    if scan["still_need_ocr"]:
+        where = "على الجهاز ده مفيش محرك OCR عربي" if not scan["engine"] else "عدّت حد الصفحات"
+        notes.append(f"صفحات {', '.join(map(str, scan['still_need_ocr'][:12]))} صور ومتقرتش ({where}). شغّل"
+                     " الاستخراج على جهاز عليه Tesseract بالعربي، أو ارفع نسخة Word من الكراسة.")
     top = sorted(criteria, key=lambda c: -c["weight"])[:2]
     counts = {t: sum(1 for r in reqs if r["type"] == t) for t in ("M", "S", "D")}
     return {
@@ -306,7 +382,7 @@ def _registers_pdf(path: Path) -> dict:
                        + " و".join(f"{c['name'][:60]} ({c['weight']:g}%)" for c in top) + ".") if top else "",
         "count_line": (f"إجمالي السجل: {len(reqs)} متطلب (M: {counts['M']} / S: {counts['S']} / D: {counts['D']})"
                        f" — 0 بند BOQ — {len(criteria)} معيار مرجّح + {len(gates)} شرط عبور"),
-        "chars": len(text), "est_tokens": estimate_tokens(text),
+        "chars": len(text), "est_tokens": estimate_tokens(text), "scan": scan,
     }
 
 

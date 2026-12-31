@@ -91,3 +91,17 @@ def test_staffing_match_reads_roles_years_and_cvs():
     assert out["مدير المشروع"]["years"] == 15
     assert out["مدير المشروع"]["cvs"] == ["أحمد علي - مدير مشروع"]
     assert out["مسؤول سلامة"]["cvs"] == []
+
+
+def test_image_only_pdf_is_flagged_when_no_ocr_engine(tmp_path, monkeypatch):
+    from noor_registry import booklet
+    from pypdf import PdfWriter
+    pdf = tmp_path / "scan.pdf"
+    w = PdfWriter()
+    w.add_blank_page(width=595, height=842)
+    with pdf.open("wb") as fh:
+        w.write(fh)
+    monkeypatch.setattr(booklet, "ocr_engine", lambda: None)
+    regs = booklet._registers_pdf(pdf)
+    assert regs["scan"]["scanned"] == [1] and regs["scan"]["still_need_ocr"] == [1]
+    assert any("Tesseract" in n for n in regs["notes"])

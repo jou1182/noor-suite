@@ -143,6 +143,7 @@
     {% endif %}
     <div class="panel-head"><h3 id="tasks-h">مهام الفريق</h3>
       {% if tasks %}<span class="muted">{{ task_count.done }} من {{ tasks|length }} خلصت{% if task_count.late %}، و<strong>{{ task_count.late }} متأخرة</strong>{% endif %}</span>{% endif %}
+      <a href="{{ url_for('knowledge.tender_calendar', tender_id=tender.tender_id) }}">أضف المواعيد لتقويمك</a>
     </div>
     {% if task_rights.plan and tender.status == "accepted" %}
     <form method="post" action="{{ url_for('approval.tasks_from_pack_view', tender_id=tender.tender_id) }}" class="inline-form">

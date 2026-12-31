@@ -429,6 +429,58 @@ def rfi_csv(tender_id):
                     headers={"Content-Disposition": f"attachment; filename=RFI_{tender_id}.csv"})
 
 
+def _ics_text(value: str) -> str:
+    """RFC 5545 TEXT escaping; line breaks and control characters never reach the calendar."""
+    value = "".join(ch if ch >= " " else " " for ch in str(value))
+    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")[:240]
+
+
+def _ics_time(value: str | None) -> str | None:
+    from datetime import UTC, datetime
+    try:
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is None:
+        return None
+    return moment.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+@bp.get("/tenders/<tender_id>/calendar.ics")
+@login_required
+def tender_calendar(tender_id):
+    """The tender's closing and its open team tasks as a calendar file (Outlook, Google, Apple)."""
+    from flask import Response
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    row = db().execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+    if row is None:
+        abort(404)
+    stamp = _ics_time(utc_now())
+    events = []
+    closing = _ics_time(row["closing_at"])
+    if closing:
+        events.append((f"{tender_id}-closing", closing, f"إغلاق المنافسة: {row['title']}",
+                       f"{row['issuing_entity'] or ''} {row['etimad_ref'] or ''}".strip()))
+    for t in db().execute("SELECT t.*, u.display_name AS owner_name FROM tasks t"
+                          " LEFT JOIN users u ON u.user_id = t.owner_user_id"
+                          " WHERE t.tender_id = ? AND t.status = 'open'", (tender_id,)):
+        due = _ics_time(t["due_at"])
+        if due:
+            events.append((t["task_id"], due, t["title"], f"المسؤول: {t['owner_name'] or 'لسه'}"))
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Noor//Tender calendar//AR", "CALSCALE:GREGORIAN"]
+    for uid, when, summary, desc in events:
+        lines += ["BEGIN:VEVENT", f"UID:{uid}@noor", f"DTSTAMP:{stamp}", f"DTSTART:{when}", f"DTEND:{when}",
+                  f"SUMMARY:{_ics_text(summary)}", f"DESCRIPTION:{_ics_text(desc)}",
+                  "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_text(summary)}",
+                  "END:VALARM", "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return Response("\r\n".join(lines) + "\r\n", mimetype="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=Noor_{tender_id}.ics"})
+
 
 @bp.get("/tenders/<tender_id>/fix-pack")
 @login_required

@@ -49,6 +49,17 @@
   </div>
 </section>
 
+{% if my_tasks %}
+<section class="panel" aria-labelledby="mine-h">
+  <div class="panel-head"><h2 id="mine-h">مهامي</h2><span class="muted">المفتوح عليك في كل المنافسات، الأقرب موعدًا الأول</span></div>
+  <ul class="plain-list">{% for t in my_tasks %}
+    <li><a href="{{ url_for('tenders.tender_page', tender_id=t.tender_id) }}#tasks-h">{{ t.title }}</a>
+      <span class="muted">{{ t.tender_title }}</span>
+      {% if t.due_at %}<span class="chip{% if t.due_at < now %} chip-deadline{% endif %}">{{ "متأخرة" if t.due_at < now else t.due_at[:10] }}</span>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
 <section class="panel" aria-labelledby="recent-h">
   <div class="panel-head">
     <h2 id="recent-h">آخر المنافسات</h2>

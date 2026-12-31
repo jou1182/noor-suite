@@ -31,7 +31,15 @@ def home():
     from .app import get_db
     conn = get_db()
     rows = conn.execute("SELECT * FROM tenders ORDER BY created_at DESC LIMIT 8").fetchall()
-    return render_template("shell/home.html", platforms=_platforms(), active_id=None,
+    from .db import utc_now
+    from .views_common import user
+    me = user()
+    mine = conn.execute(
+        "SELECT t.task_id, t.title, t.due_at, t.tender_id, d.title AS tender_title FROM tasks t"
+        " JOIN tenders d ON d.tender_id = t.tender_id WHERE t.owner_user_id = ? AND t.status = 'open'"
+        " ORDER BY t.due_at IS NULL, t.due_at LIMIT 10", (me.user_id if me else "",)).fetchall()
+    return render_template("shell/home.html", platforms=_platforms(), active_id=None, my_tasks=mine,
+                           now=utc_now(),
                            stages=pipeline.STAGES, future=pipeline.FUTURE,
                            counts=pipeline.stage_counts(conn), count_label=pipeline.COUNT_LABEL,
                            tenders=pipeline.decorate(conn, rows))

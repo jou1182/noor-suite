@@ -187,6 +187,11 @@ def test_whole_tender_to_final_report(thread_env, client_for):
     assert post(pm, f"/tenders/{tender_id}/tasks/{first}/assign", owner_user_id=ra_id).status_code == 302
     assert query(app, "SELECT owner_user_id FROM tasks WHERE task_id = ?", (first,))[0][0] == ra_id
     assert post(ra, f"/tenders/{tender_id}/tasks/{first}/status", status="open").status_code == 302
+    assert "مهامي" in pm.get("/").get_data(as_text=True)
+    ics = pm.get(f"/tenders/{tender_id}/calendar.ics")
+    body = ics.get_data(as_text=True)
+    assert ics.status_code == 200 and body.startswith("BEGIN:VCALENDAR") and "إغلاق المنافسة" in body
+    assert body.count("BEGIN:VEVENT") >= 2 and "\r\n" in body
     page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
     assert "مهام الفريق" in page and "من حزمة الإغلاق" in page and "خلصت" in page
 

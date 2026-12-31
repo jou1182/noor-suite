@@ -271,3 +271,13 @@ def test_insights_page_explains_itself_when_nothing_is_recorded(nmis_app, client
     page = client_for("pm").get("/insights")
     text = page.get_data(as_text=True)
     assert page.status_code == 200 and "لسه مفيش نتيجة ترسية متسجلة" in text and "لسه مفيش درجات" in text
+
+
+def test_empty_vault_offers_marked_sample_assets_once(nmis_app, client_for):
+    pm = client_for("pm")
+    assert "حط مستندات عينة" in pm.get("/library").get_data(as_text=True)
+    assert post(pm, "/library/sample").status_code == 302
+    page = pm.get("/library").get_data(as_text=True)
+    assert "شهادة الزكاة والدخل (عينة)" in page and "تجريبي" in page and "منتهي" in page
+    assert "حط مستندات عينة" not in page
+    assert post(pm, "/library/sample").status_code == 409

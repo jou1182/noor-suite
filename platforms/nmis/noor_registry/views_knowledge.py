@@ -69,7 +69,7 @@ def library():
         sbc_parts=knowledge.SBC_PARTS, sbc_source=knowledge.SBC_SOURCE, sbc_by_project=knowledge.SBC_BY_PROJECT,
         library_notes=knowledge.LIBRARY_NOTES,
         registry_loaded=bool(knowledge.load_registry()), evidence=evidence, entities=knowledge.ENTITIES,
-        clients=clients,
+        clients=clients, identity_user_is_owner=bool(me and me.kind == "proposal_manager"),
         vault={"live": sum(1 for e in evidence if not e["expired"]), "expired": sum(1 for e in evidence if e["expired"]),
                "soon": sum(1 for e in evidence if e["soon"]),
                "missing": sorted(k for k in knowledge.ALWAYS_REQUIRED
@@ -163,6 +163,24 @@ def add_evidence():
                    (kind, title, issuer, sector, valid_until, file_name, data_class, me.user_id, utc_now(),
                     entity, digest))
     flash(f"اتضاف «{title}» لخزنة الأدلة.", "info")
+    return redirect(url_for("knowledge.library") + "#evidence")
+
+
+@bp.post("/library/sample")
+@state_change
+@login_required
+def library_sample():
+    """Fill an empty vault with invented, clearly marked company assets so every page can be tried."""
+    from datetime import date
+    me = _owner()
+    with knowledge.open_kb(_config().data_dir) as kb:
+        if kb.execute("SELECT COUNT(*) FROM evidence").fetchone()[0]:
+            return message("الخزنة فيها مستندات بالفعل؛ العينة بتتحط في خزنة فاضية بس.", 409)
+        for kind, title, sector, valid in knowledge.sample_vault(date.today()):
+            kb.execute("INSERT INTO evidence (kind, title, issuer, sector, valid_until, file_name, data_class,"
+                       " added_by, added_at, entity, sha256) VALUES (?, ?, NULL, ?, ?, NULL, 'synthetic', ?, ?,"
+                       " 'self', NULL)", (kind, title, sector, valid, me.user_id, utc_now()))
+    flash("اتحطت مستندات عينة في الخزنة، وكلها متعلّم عليها «تجريبي». تقدر تمسحها وتحط الحقيقي بعدين.", "info")
     return redirect(url_for("knowledge.library") + "#evidence")
 
 

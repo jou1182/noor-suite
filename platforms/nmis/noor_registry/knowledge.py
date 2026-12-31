@@ -85,6 +85,30 @@ KIND_GROUP = {k: g for g, (_, items) in EVIDENCE_GROUPS.items() for k, _ in item
 ALWAYS_REQUIRED = ("cr", "zakat", "vat", "classification", "chamber", "saudization", "gosi")
 SECTOR_LABELS = {key: label for key, (label, _) in STANDARDS.items()}
 
+def sample_vault(today: date) -> list[tuple[str, str, str | None, str | None]]:
+    """Invented company assets that show how the vault works (kind, title, sector, valid until).
+
+    Dates are set from ``today`` so the sample always has live, soon-to-expire and expired items.
+    """
+    def ahead(days: int) -> str:
+        return date.fromordinal(today.toordinal() + days).isoformat()
+    return [
+        ("cr", "السجل التجاري (عينة)", None, ahead(220)), ("zakat", "شهادة الزكاة والدخل (عينة)", None, ahead(40)),
+        ("vat", "شهادة ضريبة القيمة المضافة (عينة)", None, ahead(365)),
+        ("classification", "شهادة تصنيف المقاولين (عينة)", None, ahead(300)),
+        ("chamber", "شهادة الغرفة التجارية (عينة)", None, ahead(25)),
+        ("saudization", "شهادة السعودة (عينة)", None, ahead(120)),
+        ("gosi", "شهادة التأمينات الاجتماعية (عينة)", None, ahead(-5)),
+        ("iso", "ISO 9001:2015 (عينة)", None, ahead(400)), ("hse", "ISO 45001 السلامة (عينة)", None, ahead(380)),
+        ("cv", "م. أحمد سالم - مدير مشروع (16 سنة) (عينة)", None, None),
+        ("cv", "م. خالد عمر - مهندس موقع (9 سنوات) (عينة)", None, None),
+        ("cv", "م. سعيد - مسؤول سلامة HSE (7 سنوات) (عينة)", None, None),
+        ("cv", "م. منى - مهندسة تخطيط Primavera (11 سنة) (عينة)", None, None),
+        ("project_similar", "شبكة مياه حي مصطنع ألف (عينة)", "water", None),
+        ("project_completed", "شبكة صرف صحي مخطط مصطنع باء (عينة)", "water", None),
+        ("project_ongoing", "تصريف سيول طريق مصطنع جيم (عينة)", "water", None),
+    ]
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS evidence (
     evidence_id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -24,6 +24,10 @@
     <div class="metric"><strong>{{ vault.expired }}</strong><span>منتهي</span></div>
     <div class="metric"><strong>{{ vault.missing | length }}</strong><span>مستند نظامي ناقص</span></div>
   </div>
+  {% if not evidence and identity_user_is_owner %}
+  <div class="empty"><p>الخزنة فاضية. ارفع مستندات شركتك من النموذج تحت، أو جرّب المنصة الأول بمستندات عينة متعلّم عليها «تجريبي».</p>
+    <form method="post" action="{{ url_for('knowledge.library_sample') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button type="submit" class="secondary">حط مستندات عينة</button></form></div>
+  {% endif %}
   {% if vault.missing %}<p class="warning">ناقص من المستندات اللي بتتطلب في كل عطاء: {% for k in vault.missing %}{{ kinds[k] }}{% if not loop.last %}، {% endif %}{% endfor %}.</p>{% endif %}
   {% for gkey, (glabel, items) in groups.items() %}
   {% set rows = evidence | selectattr('kind', 'in', items | map('first') | list) | list %}

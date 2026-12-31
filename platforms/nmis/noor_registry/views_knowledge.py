@@ -66,6 +66,8 @@ def library():
         "knowledge/library.html", plans=plans, project_types=PROJECT_TYPES,
         project_type_labels=PROJECT_TYPE_AR, standards=knowledge.STANDARDS,
         standards_source=knowledge.STANDARDS_SOURCE, project_map=knowledge.PROJECT_MAP,
+        sbc_parts=knowledge.SBC_PARTS, sbc_source=knowledge.SBC_SOURCE, sbc_by_project=knowledge.SBC_BY_PROJECT,
+        library_notes=knowledge.LIBRARY_NOTES,
         registry_loaded=bool(knowledge.load_registry()), evidence=evidence, entities=knowledge.ENTITIES,
         clients=clients,
         vault={"live": sum(1 for e in evidence if not e["expired"]), "expired": sum(1 for e in evidence if e["expired"]),

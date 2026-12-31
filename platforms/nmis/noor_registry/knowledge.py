@@ -191,8 +191,39 @@ def plan_categories(plan: list[dict], licensed: set[str]) -> list[str]:
     return seen
 
 
+# The Saudi Building Code parts by number and title, as SASO lists them in its SBC inspection guide.
+SBC_PARTS = {
+    "201": "الكود العام (Saudi Building Code-General)", "301": "كود الأحمال (Saudi Loading Code)",
+    "302": "كود الإنشاء (Saudi Construction Code)", "303": "كود التربة والأساسات (Soils & Foundation)",
+    "304": "كود المنشآت الخرسانية (Concrete Structures)", "305": "كود منشآت المباني (Masonry Structures)",
+    "306": "كود المنشآت المعدنية (Steel Structures)", "401": "الكود الكهربائي (Electrical)",
+    "501": "الكود الميكانيكي (Mechanical)", "601": "كود ترشيد الطاقة للمباني غير السكنية (Energy – Commercial)",
+    "602": "كود ترشيد الطاقة للمباني السكنية (Energy – Low Rise)", "701": "الكود الصحي (Sanitary)",
+    "702": "كود الصرف الصحي الخاص (Private Sewage Disposal)", "801": "كود الحماية من الحرائق (Fire)",
+    "901": "كود المباني القائمة (Existing Building)", "1001": "كود المباني الخضراء (Green Building)",
+    "1101": "كود المباني السكنية (Residential)", "1102": "كود المباني السكنية (Residential)",
+}
+SBC_SOURCE = "قائمة أجزاء كود البناء السعودي في دليل الفحص من هيئة المواصفات (SASO)"
+# Which SBC parts each project type usually touches; the booklet's own list always wins.
+SBC_BY_PROJECT = {
+    "water_network": ("301", "303", "304", "701"), "sewer_network": ("301", "303", "304", "701", "702"),
+    "storm_network": ("301", "303", "304", "701"), "roads": ("301", "303", "304"),
+    "buildings": ("201", "301", "302", "303", "304", "305", "306", "401", "501", "601", "701", "801", "1001"),
+}
+LIBRARY_NOTES = (
+    "جدول القطاعات في دستور المراجعة 3.1 حاطط SBC-501 تحت الطرق، لكن SBC 501 هو الكود الميكانيكي حسب قائمة SASO؛"
+    " مشاريع الطرق بتتبع كود الطرق السعودي (SHC) ومواصفات الجهة.",
+)
+
+
 def standards_for(project_type: str | None) -> list[tuple[str, tuple[str, ...]]]:
-    return [STANDARDS[s] for s in PROJECT_MAP.get(project_type or "", {}).get("sectors", ())]
+    rows = [STANDARDS[s] for s in PROJECT_MAP.get(project_type or "", {}).get("sectors", ())]
+    parts = SBC_BY_PROJECT.get(project_type or "")
+    if parts:
+        rows.insert(0, ("كود البناء السعودي", tuple(f"SBC {p} {SBC_PARTS[p].split(' (')[0]}" for p in parts)))
+    if project_type == "roads":
+        rows.insert(1, ("الطرق", ("كود الطرق السعودي SHC", "مواصفات الجهة المالكة")))
+    return rows
 
 
 # ---------------------------------------------------------------- evidence vault

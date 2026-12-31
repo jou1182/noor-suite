@@ -79,6 +79,12 @@
   <div class="table-wrap"><table><thead><tr><th scope="col">القطاع</th><th scope="col">المعايير</th></tr></thead>
     <tbody>{% for key, (label, items) in standards.items() %}<tr><td>{{ label }}</td><td class="ltr">{{ items | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
   <p class="hint">المصدر: {{ standards_source }}. أسماء معايير بس، والإصدارات والبنود من الكراسة.</p>
+  <h3 class="mt">أجزاء كود البناء السعودي</h3>
+  <div class="table-wrap"><table><thead><tr><th scope="col">الجزء</th><th scope="col">الاسم</th><th scope="col">بيطلع غالبًا في</th></tr></thead>
+    <tbody>{% for no, name in sbc_parts.items() %}<tr><td class="ltr">SBC {{ no }}</td><td>{{ name }}</td>
+      <td>{% for t, parts in sbc_by_project.items() if no in parts %}{{ project_type_labels.get(t, t) }}{% if not loop.last %}، {% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="hint">المصدر: {{ sbc_source }}. ربط الأجزاء بنوع المشروع اقتراح للبداية، وقائمة الكراسة هي اللي بتحكم.</p>
+  {% for n in library_notes %}<p class="warning">{{ n }}</p>{% endfor %}
 </section>
 
 <section class="panel" aria-labelledby="les-h">

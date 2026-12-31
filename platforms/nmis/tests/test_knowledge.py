@@ -181,7 +181,6 @@ def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
 
     from app_fixtures import candidate, give_creation_grant, write_exchange
     from make_docs import write
-
     from noor_registry import booklet, report
     write(tmp_path)
     regs = booklet.registers(tmp_path / "rfp.docx")
@@ -206,3 +205,12 @@ def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
     assert "الملخص التنفيذي" in page
     data = json.loads(pm.get(f"/tenders/{tid}/report.json").get_data(as_text=True))
     assert set(data) >= {"meta", "verdict", "criteria", "mandatory", "compliance"} and "unjudged" not in data
+
+
+def test_sbc_parts_named_by_the_booklet_and_suggested_by_type():
+    from noor_registry.booklet import codes_named
+    from noor_registry.knowledge import standards_for
+    assert codes_named("يلتزم المقاول بكود البناء السعودي SBC 304 و SBC-301 وSBC ٣٠٤") == ["304", "301"]
+    rows = dict(standards_for("buildings"))
+    assert any("SBC 801" in x for x in rows["كود البناء السعودي"])
+    assert "كود الطرق السعودي SHC" in dict(standards_for("roads"))["الطرق"]

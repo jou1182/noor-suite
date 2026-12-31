@@ -364,7 +364,7 @@ def registers(path: Path) -> dict:
     counts = {t: sum(1 for r in reqs if r["type"] == t) for t in ("M", "S", "D")}
     return {
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": boq, "notes": notes,
-        "reminders": reminders,
+        "reminders": reminders, "codes": codes_named(text),
         "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None,
         "split": f"{split.group(1)}/{split.group(2)}" if split else None, "weight_map": weight_map,
         "count_line": (f"إجمالي السجل: {len(reqs)} متطلب (M: {counts['M']} / S: {counts['S']} / D: {counts['D']})"
@@ -421,7 +421,7 @@ def _registers_pdf(path: Path) -> dict:
     counts = {t: sum(1 for r in reqs if r["type"] == t) for t in ("M", "S", "D")}
     return {
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": [], "notes": notes,
-        "reminders": reminders,
+        "reminders": reminders, "codes": codes_named(text),
         "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None,
         "split": f"وزن السعر {fin.group(1)}% في التقييم المالي" if fin else None,
         "weight_map": ("تتركز " + f"{sum(c['weight'] for c in top):g}% في: "
@@ -430,6 +430,18 @@ def _registers_pdf(path: Path) -> dict:
                        f" — 0 بند BOQ — {len(criteria)} معيار مرجّح + {len(gates)} شرط عبور"),
         "chars": len(text), "est_tokens": estimate_tokens(text), "scan": scan,
     }
+
+
+SBC_REF = re.compile(r"(?:SBC|كود البناء السعودي)[\s\-:()]*(\d{3,4})", re.I)
+
+
+def codes_named(text: str) -> list[str]:
+    """SBC parts the booklet names itself, in order (these win over any suggestion)."""
+    seen: list[str] = []
+    for m in SBC_REF.finditer(text.translate(ARABIC_DIGITS)):
+        if m.group(1) not in seen:
+            seen.append(m.group(1))
+    return seen
 
 
 def estimate_tokens(text: str) -> int:

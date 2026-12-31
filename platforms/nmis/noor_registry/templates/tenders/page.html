@@ -166,6 +166,7 @@
       {% if plan_codes %}<p class="hint">أكواد البناء المتاحة من الخطة: <span class="ltr">{{ plan_codes | join(',') }}</span></p>{% endif %}
     </details>
     {% else %}<p class="hint">سجل أكواد ATPAS مش محمّل على السيرفر ده، فالأنشطة جاية من تحليل الكراسة بس.</p>{% endif %}
+    {% if matrix.regs and matrix.regs.codes %}<p><strong>أجزاء الكود اللي الكراسة نفسها ذكرتها:</strong> <span class="ltr">{% for c in matrix.regs.codes %}SBC {{ c }}{% if not loop.last %}، {% endif %}{% endfor %}</span></p>{% endif %}
     {% if standards %}
     <h3 class="mt">المعايير المرجعية لنوع المشروع</h3>
     <div class="table-wrap"><table><thead><tr><th scope="col">القطاع</th><th scope="col">المعايير</th></tr></thead>

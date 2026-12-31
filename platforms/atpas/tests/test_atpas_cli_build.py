@@ -57,3 +57,31 @@ def test_cli_refuses_invalid_tender(tmp_path, change):
                  "--identity-dir", str(REPO / "config/identity/noor"),
                  "--out-dir", str(tmp_path / "out"), "--version", "1", "--requested-by", "pm"]) == 2
     assert not (tmp_path / "out" / "proposal-version.json").exists()
+
+
+def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path):
+    """003: with an NMIS context, criteria get a response table, sections carry their activities,
+    the codes library and the booklet's own codes get a chapter, and a compliance matrix closes it."""
+    sys.path.insert(0, str(REPO / "platforms" / "nmis"))
+    from noor_registry.knowledge import proposal_context
+    library = json.loads(LIBRARY.read_text(encoding="utf-8"))
+    regs = {"criteria": [{"id": "E-01", "name": "منهجية تنفيذ الشبكات", "weight": 40},
+                         {"id": "E-02", "name": "خطة الجودة", "weight": 30},
+                         {"id": "E-03", "name": "الهيكل التنظيمي والكوادر", "weight": 30}],
+            "requirements": [{"id": "REQ-001", "type": "D", "text": "صورة السجل التجاري", "criterion": "—"},
+                             {"id": "REQ-002", "type": "S", "text": "الاختبار الهيدروستاتيكي", "criterion": "E-01"}],
+            "codes": ["301", "701"], "passing_mark": 70, "weight_total": 100}
+    context = proposal_context(regs, "water_network", ["001", "002", "003"], library)
+    assert context["booklet_codes"][0].startswith("SBC 301")
+    result = build(tender=TENDER, library=library, profile=_profile(), out_dir=tmp_path, version=2,
+                   requested_by="pm", context=context)
+    doc = Document(result["docx"])
+    text = "\n".join(p.text for p in doc.paragraphs)
+    cells = "\n".join(c.text for t in doc.tables for r in t.rows for c in r.cells)
+    assert "الاستجابة لمعايير التقييم" in text and "درجة العبور الفنية 70" in text
+    assert "E-02 خطة الجودة" in cells and "4. خطط الجودة والسلامة والبيئة والمخاطر" in cells
+    assert "الأكواد والمواصفات المرجعية" in text and "SBC 701" in cells
+    assert "REQ-001" in cells and "0.x خطابات الالتزام والمستندات النظامية" in cells
+    assert [p.style.name for p in doc.paragraphs if p.text.startswith("[001]")] == ["Heading 2"]
+    assert "TOC" in doc.element.xml and "w:updateFields" in doc.settings.element.xml
+    assert result["record"]["activity_codes"] == ["001", "002", "003"]

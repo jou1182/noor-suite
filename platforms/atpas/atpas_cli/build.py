@@ -8,6 +8,11 @@ Usage::
 The library is a JSON object ``{"<code>": {"title": ..., "paragraphs": [...], "licensed": true}}``.
 Codes the tender lists but the library lacks, or marks unlicensed, are reported in
 ``rejected_activities`` and never written into the document (Q6).
+
+With ``--context`` (a ``noor.proposal-context/v1`` file from NMIS) the proposal is laid out the way the
+evaluator reads it: a criteria response table, one chapter per proposal section that names the booklet
+criteria it answers and carries the activities that fit it, the codes and standards that apply, and a
+compliance matrix appendix. Without it the document keeps the plain activities layout.
 """
 
 from __future__ import annotations
@@ -20,16 +25,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 
+_AFTER_BIDI = ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing",
+               "w:mirrorIndents", "w:suppressOverlap", "w:jc", "w:textDirection", "w:textAlignment",
+               "w:textboxTightWrap", "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange")
+
 
 def _rtl(paragraph, font: str) -> None:
-    paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    # A right-to-left paragraph starts on the right by itself. An explicit jc="right" is read as
+    # "end" by LibreOffice and some Word builds, which pushes Arabic text to the left, so none is set.
+    paragraph.alignment = None
     ppr = paragraph._p.get_or_add_pPr()
-    bidi = ppr.makeelement(qn("w:bidi"), {})
-    ppr.append(bidi)
+    if ppr.find(qn("w:bidi")) is None:
+        ppr.insert_element_before(ppr.makeelement(qn("w:bidi"), {}), *_AFTER_BIDI)
     for run in paragraph.runs:
         run.font.name = font
         rpr = run._r.get_or_add_rPr()
@@ -42,13 +52,99 @@ def _rtl(paragraph, font: str) -> None:
         rpr.append(rpr.makeelement(qn("w:rtl"), {}))
 
 
+def _shade(cell, color: str) -> None:
+    tcpr = cell._tc.get_or_add_tcPr()
+    shd = tcpr.makeelement(qn("w:shd"), {qn("w:val"): "clear", qn("w:color"): "auto",
+                                         qn("w:fill"): color.lstrip("#")})
+    tcpr.append(shd)
+
+
 def _hex(color: str) -> RGBColor:
     color = color.lstrip("#")
     return RGBColor(int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16))
 
 
+def _toc(doc) -> None:
+    """A Word table of contents field; Word fills it when the file opens (updateFields is set)."""
+    p = doc.add_paragraph()
+    run = p.add_run()
+    for kind, text in (("begin", None), (None, 'TOC \\o "1-2" \\h \\z \\u'), ("separate", None),
+                       (None, None), ("end", None)):
+        if kind:
+            run._r.append(run._r.makeelement(qn("w:fldChar"), {qn("w:fldCharType"): kind}))
+        elif text:
+            instr = run._r.makeelement(qn("w:instrText"), {qn("xml:space"): "preserve"})
+            instr.text = text
+            run._r.append(instr)
+        else:
+            t = run._r.makeelement(qn("w:t"), {})
+            t.text = "حدّث الفهرس من Word لو ما ظهرش (كليك يمين ثم تحديث الحقل)."
+            run._r.append(t)
+    settings = doc.settings.element
+    settings.append(settings.makeelement(qn("w:updateFields"), {qn("w:val"): "true"}))
+
+
+def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, heading, table) -> None:
+    """The evaluator's layout: criteria response, one chapter per section, codes, compliance matrix."""
+    heading("المحتويات", 1)
+    _toc(doc)
+    doc.add_page_break()
+    sections = context.get("sections") or []
+    criteria = [(c, s) for s in sections for c in s.get("criteria", [])]
+    heading("الاستجابة لمعايير التقييم", 1)
+    if criteria:
+        head = "كل معيار في كراسة الشروط ليه قسم في العرض بيرد عليه، بنفس رقمه ووزنه."
+        if context.get("pass_mark"):
+            head += f" درجة العبور الفنية {context['pass_mark']:g} من {context.get('weight_total') or 100:g}."
+        para(head)
+        table(["المعيار", "الوزن", "القسم في العرض"],
+              [[f"{c['id']} {c['name']}", f"{float(c.get('weight') or 0):g}", f"{s['no']}. {s['title']}"]
+               for c, s in criteria])
+    else:
+        para("الكراسة ما اتحللتش لسه، فالأقسام ماشية على الهيكل المعتاد للعرض الفني.")
+    placed = set()
+    for s in sections:
+        doc.add_page_break()
+        heading(f"{s['no']}. {s['title']}", 1)
+        if s.get("criteria"):
+            para("القسم ده بيرد على: " + "، ".join(
+                f"{c['id']} {c['name']} (وزن {float(c.get('weight') or 0):g})" for c in s["criteria"]))
+        for code in s.get("activities", []):
+            if code not in accepted or code in placed:
+                continue
+            placed.add(code)
+            heading(f"[{code}] {library[code]['title']}", 2)
+            for text in library[code]["paragraphs"]:
+                para(text)
+        if not s.get("criteria") and not any(c in accepted for c in s.get("activities", [])):
+            para("مفيش معيار في الكراسة ولا نشاط في المكتبة للقسم ده؛ يتكتب من الفريق لو مطلوب.")
+    left = [c for c in accepted if c not in placed]
+    if left:
+        heading("أنشطة إضافية", 1)
+        for code in left:
+            heading(f"[{code}] {library[code]['title']}", 2)
+            for text in library[code]["paragraphs"]:
+                para(text)
+    standards = context.get("standards") or []
+    named = context.get("booklet_codes") or []
+    if standards or named:
+        doc.add_page_break()
+        heading("الأكواد والمواصفات المرجعية", 1)
+        para("الأعمال هتتنفذ طبقًا لأحدث إصدار معتمد من الأكواد والمواصفات دي، والمذكور في الكراسة ليه الأولوية.")
+        rows = [["مذكور في الكراسة", "، ".join(named)]] if named else []
+        rows += [[s["area"], "، ".join(s["codes"])] for s in standards]
+        table(["المجال", "الكود أو المواصفة"], rows)
+    matrix = context.get("matrix") or []
+    if matrix:
+        doc.add_page_break()
+        heading("ملحق: مصفوفة الالتزام بمتطلبات الكراسة", 1)
+        kinds = {"M": "إلزامي", "D": "مستند", "S": "مواصفة"}
+        table(["البند", "النوع", "المتطلب", "مكانه في العرض"],
+              [[r["id"], kinds.get(r["type"], r["type"]), r["text"][:220], r["section"]] for r in matrix])
+
+
 def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version: int,
-          requested_by: str) -> dict:
+          requested_by: str, context: dict | None = None) -> dict:
     font = profile.get("font", {}).get("family", "Tajawal")
     primary = profile.get("palette", {}).get("light", {}).get("primary", "#0b5d4b")
     accepted, rejected = [], []
@@ -83,6 +179,34 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
         _rtl(p, font)
         return p
 
+    def heading(text: str, level: int = 1):
+        p = doc.add_heading(text, level=level)
+        for run in p.runs:
+            run.font.color.rgb = _hex(primary)
+            run.font.size = Pt(18 if level == 1 else 14)
+        _rtl(p, font)
+        return p
+
+    def table(headers: list[str], rows: list[list[str]]):
+        t = doc.add_table(rows=1, cols=len(headers))
+        t.style = "Table Grid"
+        tblpr = t._tbl.tblPr
+        tblpr.append(tblpr.makeelement(qn("w:bidiVisual"), {}))
+        for cell, text in zip(t.rows[0].cells, headers, strict=True):
+            cell.text = ""
+            run = cell.paragraphs[0].add_run(text)
+            run.bold = True
+            run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+            _rtl(cell.paragraphs[0], font)
+            _shade(cell, primary)
+        for values in rows:
+            cells = t.add_row().cells
+            for cell, text in zip(cells, values, strict=True):
+                cell.text = ""
+                cell.paragraphs[0].add_run(str(text))
+                _rtl(cell.paragraphs[0], font)
+        return t
+
     para(profile["system_name"], size=14, color=primary)
     para(f"العرض الفني: {tender['title']}", size=20, bold=True, color=primary)
     para(f"الجهة: {tender['issuing_entity']}")
@@ -90,14 +214,17 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
     para(f"موعد الإغلاق: {tender['closing_at']}")
     para(f"مقدَّم من: {profile['company_name']} — الإصدار {version}")
     doc.add_page_break()
-    para("فهرس الأنشطة", size=16, bold=True, color=primary)
-    for code in accepted:
-        para(f"[{code}] {library[code]['title']}")
-    for code in accepted:
-        doc.add_page_break()
-        para(f"[{code}] {library[code]['title']}", size=16, bold=True, color=primary)
-        for text in library[code]["paragraphs"]:
-            para(text)
+    if context:
+        _laid_out(doc, context, accepted, library, para, heading, table)
+    else:
+        para("فهرس الأنشطة", size=16, bold=True, color=primary)
+        for code in accepted:
+            para(f"[{code}] {library[code]['title']}")
+        for code in accepted:
+            doc.add_page_break()
+            para(f"[{code}] {library[code]['title']}", size=16, bold=True, color=primary)
+            for text in library[code]["paragraphs"]:
+                para(text)
     if rejected:
         doc.add_page_break()
         para("أنشطة لم تُضمَّن", size=14, bold=True, color=primary)
@@ -127,6 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--version", type=int, required=True)
     parser.add_argument("--requested-by", required=True)
+    parser.add_argument("--context", help="noor.proposal-context/v1 JSON from NMIS (optional)")
     args = parser.parse_args(argv)
     try:
         from noor_contracts.validate import validate
@@ -134,8 +262,11 @@ def main(argv: list[str] | None = None) -> int:
         validate(tender, "tender")
         library = json.loads(Path(args.library).read_text(encoding="utf-8"))
         profile = json.loads((Path(args.identity_dir) / "profile.json").read_text(encoding="utf-8"))
+        context = json.loads(Path(args.context).read_text(encoding="utf-8")) if args.context else None
+        if context is not None and context.get("schema") != "noor.proposal-context/v1":
+            raise ValueError("unknown context schema")
         result = build(tender=tender, library=library, profile=profile, out_dir=Path(args.out_dir),
-                       version=args.version, requested_by=args.requested_by)
+                       version=args.version, requested_by=args.requested_by, context=context)
         validate(result["record"], "proposal-version")
     except Exception as exc:  # noqa: BLE001 - one honest failure line, no partial result
         print(f"build failed: {type(exc).__name__}: {exc}"[:300], file=sys.stderr)

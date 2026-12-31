@@ -105,7 +105,6 @@ def to_docx(rep: dict) -> bytes:
     import io
 
     from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.shared import Pt, RGBColor
@@ -122,9 +121,13 @@ def to_docx(rep: dict) -> bytes:
     style.element.rPr.rFonts.set(qn("w:eastAsia"), FONT)
 
     def rtl(par):
+        # No explicit jc="right": LibreOffice and some Word builds read it as "end" in a right-to-left
+        # paragraph and push Arabic to the left; the bidi paragraph starts on the right by itself.
+        par.alignment = None
         ppr = par._p.get_or_add_pPr()
-        ppr.append(OxmlElement("w:bidi"))
-        par.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        if ppr.find(qn("w:bidi")) is None:
+            ppr.insert_element_before(OxmlElement("w:bidi"), "w:adjustRightInd", "w:snapToGrid", "w:spacing",
+                                      "w:ind", "w:jc", "w:outlineLvl", "w:rPr", "w:sectPr", "w:pPrChange")
         for run in par.runs:
             run.font.name = FONT
             run._r.get_or_add_rPr().append(OxmlElement("w:rtl"))

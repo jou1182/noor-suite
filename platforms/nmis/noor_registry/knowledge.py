@@ -381,6 +381,57 @@ PROPOSAL_SKELETON = [
 ]
 
 
+def compliance_matrix(regs: dict | None, outline: list[dict] | None) -> list[dict]:
+    """Every booklet requirement with the proposal section that answers it (D-51 compliance matrix)."""
+    section_of = {}
+    for sec in outline or []:
+        for i in sec["items"]:
+            section_of[i["id"]] = f"{sec['no']}.x {sec['title']}"
+    return [{"id": r["id"], "type": r["type"], "text": r["text"],
+             "section": section_of.get(r.get("criterion"), "0.x خطابات الالتزام والمستندات النظامية"
+                                        if r["type"] in ("M", "D") else "3.x منهجية التنفيذ والإنشاء")}
+            for r in (regs or {}).get("requirements", [])]
+
+
+def section_of_text(text: str) -> str:
+    """The proposal skeleton section (its number) whose words fit ``text`` best; method (3) when none does."""
+    from .booklet import normalize
+    t = normalize(text)
+    best, hits = "3", 0
+    for no, _title, stems in PROPOSAL_SKELETON:
+        n = sum(1 for stem in stems if normalize(stem) in t)
+        if n > hits:
+            best, hits = no, n
+    return best
+
+
+def proposal_context(regs: dict | None, project_type: str | None, codes: list[str],
+                     library: dict) -> dict:
+    """What ATPAS needs to lay the proposal out the way the evaluator reads it.
+
+    The proposal follows the skeleton sections; each section lists the booklet criteria it answers
+    (with weights) and carries the library activities that fit it. Codes and standards come from the
+    Saudi codes library for the project type plus every code the booklet itself names; the
+    compliance matrix sends each requirement to its section.
+    """
+    outline = proposal_outline((regs or {}).get("criteria", []))
+    by_section: dict[str, list[str]] = {no: [] for no, _t, _s in PROPOSAL_SKELETON}
+    for code in codes:
+        item = library.get(code) or {}
+        by_section[section_of_text(item.get("title", ""))].append(code)
+    sections = [{"no": sec["no"], "title": sec["title"], "weight": sec["weight"],
+                 "criteria": [{"id": i["id"], "name": i["name"], "weight": i["weight"]} for i in sec["items"]],
+                 "activities": by_section.get(sec["no"], [])} for sec in outline]
+    named = [f"SBC {p} {SBC_PARTS.get(p, '').split(' (')[0]}".strip() for p in (regs or {}).get("codes") or []]
+    return {"schema": "noor.proposal-context/v1",
+            "sections": sections,
+            "standards": [{"area": area, "codes": list(items)} for area, items in standards_for(project_type)],
+            "booklet_codes": named,
+            "matrix": compliance_matrix(regs, outline),
+            "pass_mark": (regs or {}).get("passing_mark"),
+            "weight_total": (regs or {}).get("weight_total")}
+
+
 def proposal_outline(criteria: list[dict]) -> list[dict]:
     """Send every booklet criterion to the proposal section that answers it, with its weight.
 
@@ -548,14 +599,7 @@ def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: l
         board.append({"prio": 1 if s["status"] == "INSUFFICIENT" else 2,
                       "what": f"وظيفة {s['role']}: {'مفيش سيرة مطابقة' if s['status'] == 'INSUFFICIENT' else 'الخبرة أقل من المطلوب'}",
                       "next": "اختار من البدائل تحت أو اطلب سيرة."})
-    section_of = {}
-    for sec in outline or []:
-        for i in sec["items"]:
-            section_of[i["id"]] = f"{sec['no']}.x {sec['title']}"
-    matrix = [{"id": r["id"], "type": r["type"], "text": r["text"],
-               "section": section_of.get(r.get("criterion"), "0.x خطابات الالتزام والمستندات النظامية"
-                                          if r["type"] in ("M", "D") else "3.x منهجية التنفيذ والإنشاء")}
-              for r in (regs or {}).get("requirements", [])]
+    matrix = compliance_matrix(regs, outline)
     plans = []
     names = normalize(" ".join(c["name"] for c in (regs or {}).get("criteria", [])))
     for stem, (title, heads) in PLAN_SKELETONS.items():

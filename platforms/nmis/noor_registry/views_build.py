@@ -27,6 +27,18 @@ def tender_document(row) -> dict:
             "synthetic": True}
 
 
+def _context(config, tender, codes: list[str], content) -> dict:
+    """The evaluator's layout for ATPAS: booklet criteria by section, codes library, compliance matrix."""
+    from . import knowledge
+    regs_file = config.data_dir / "registers" / f"{tender['tender_id']}.json"
+    try:
+        regs = json.loads(regs_file.read_text(encoding="utf-8")) if regs_file.is_file() else None
+    except (OSError, ValueError):
+        regs = None
+    library = json.loads(content.read_text(encoding="utf-8"))
+    return knowledge.proposal_context(regs, tender["project_type"], codes, library)
+
+
 @bp.post("/tenders/<tender_id>/build")
 @state_change
 @login_required
@@ -61,10 +73,13 @@ def build(tender_id):
             work = work_dir(config)
             (work / "tender.json").write_text(json.dumps(tender_document(tender), ensure_ascii=False),
                                               encoding="utf-8")
+            (work / "context.json").write_text(json.dumps(_context(config, tender, codes, content),
+                                                          ensure_ascii=False), encoding="utf-8")
             run_platform_cli("atpas", "atpas_cli.build", [
                 "--tender", str(work / "tender.json"), "--library", str(content),
                 "--identity-dir", str(config.identity_dir), "--out-dir", str(work / "out"),
-                "--version", str(version), "--requested-by", user().user_id], cwd=work)
+                "--version", str(version), "--requested-by", user().user_id,
+                "--context", str(work / "context.json")], cwd=work)
             record = json.loads((work / "out" / "proposal-version.json").read_text(encoding="utf-8"))
             from noor_contracts.validate import validate
             validate(record, "proposal-version")

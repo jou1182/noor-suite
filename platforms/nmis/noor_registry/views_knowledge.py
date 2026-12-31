@@ -400,6 +400,16 @@ def _csv_cell(value) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
+@bp.get("/insights")
+@login_required
+def insights():
+    """Win/loss insights across the platform's tenders (owner's D-52 extended to the whole portfolio)."""
+    from .views_tenders import PROJECT_TYPE_AR
+    with knowledge.open_kb(_config().data_dir) as kb:
+        data = knowledge.portfolio(db(), kb, _config().data_dir)
+    return render_template("knowledge/insights.html", p=data, type_labels=PROJECT_TYPE_AR)
+
+
 @bp.get("/tenders/<tender_id>/rfi.csv")
 @login_required
 def rfi_csv(tender_id):

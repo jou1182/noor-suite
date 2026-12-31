@@ -34,6 +34,7 @@
           <li><a href="{{ url_for('knowledge.library') }}" {% if here == 'knowledge.library' %}aria-current="page"{% endif %}><span class="n">❖</span>المكتبة والأدلة</a></li>
           <li><a href="{{ url_for('knowledge.library') }}#codes"><span class="n">§</span>كود البناء والمعايير</a></li>
           <li><a href="{{ url_for('knowledge.library') }}#clients"><span class="n">◎</span>ذاكرة الجهات</a></li>
+          <li><a href="{{ url_for('knowledge.insights') }}"><span class="n">%</span>مؤشرات الفوز والخسارة</a></li>
         </ul>
         {% if current_user.kind == 'proposal_manager' %}
         <h2>الإعدادات</h2>

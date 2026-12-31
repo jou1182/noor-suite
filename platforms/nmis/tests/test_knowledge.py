@@ -265,3 +265,9 @@ def test_past_scores_learn_from_earlier_tenders(tmp_path):
         past = knowledge.past_scores(kb, tmp_path, "NT-2026-0002",
                                      [{"id": "E-03", "words": ["خطه", "الجوده", "البيئه"]}])
     assert past == {"E-03": {"avg": 45, "tenders": 1}}
+
+
+def test_insights_page_explains_itself_when_nothing_is_recorded(nmis_app, client_for):
+    page = client_for("pm").get("/insights")
+    text = page.get_data(as_text=True)
+    assert page.status_code == 200 and "لسه مفيش نتيجة ترسية متسجلة" in text and "لسه مفيش درجات" in text

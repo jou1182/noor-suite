@@ -641,3 +641,55 @@ def past_scores(kb, data_dir, tender_id: str, criteria: list[dict]) -> dict[str,
         if hits:
             out[c["id"]] = {"avg": round(sum(s for s, _ in hits) / len(hits)), "tenders": len({t for _, t in hits})}
     return out
+
+
+def portfolio(registry_conn, kb, data_dir) -> dict:
+    """The win/loss picture across every tender on the platform, built only from what the team recorded.
+
+    Win rate overall and by project type, who beats us most, our average rank, the criteria where our
+    reviewers' scores are lowest across tenders (where points are lost), and the latest lessons.
+    """
+    tenders = {r["tender_id"]: dict(r) for r in registry_conn.execute(
+        "SELECT tender_id, project_type, status, issuing_entity FROM tenders")}
+    outcomes = [dict(r) for r in kb.execute("SELECT * FROM outcomes ORDER BY recorded_at")]
+    decided = [o for o in outcomes if o["result"] in ("won", "lost") and o["tender_id"] in tenders]
+    won = [o for o in decided if o["result"] == "won"]
+    by_type: dict[str, dict] = {}
+    for t in tenders.values():
+        row = by_type.setdefault(t["project_type"] or "—", {"tenders": 0, "decided": 0, "won": 0})
+        row["tenders"] += 1
+    for o in decided:
+        row = by_type[tenders[o["tender_id"]]["project_type"] or "—"]
+        row["decided"] += 1
+        row["won"] += o["result"] == "won"
+    for row in by_type.values():
+        row["rate"] = round(100 * row["won"] / row["decided"]) if row["decided"] else None
+    rivals = Counter(o["winner"] for o in decided if o["result"] == "lost" and o.get("winner"))
+    ranks = [o["our_rank"] for o in decided if o.get("our_rank")]
+    # Lowest-scoring criteria across tenders, grouped by name.
+    scores: dict[str, list[int]] = {}
+    folder = Path(data_dir) / "registers"
+    marks: dict[str, dict[str, int]] = {}
+    for r in kb.execute("SELECT tender_id, item_id, score FROM marks WHERE score IS NOT NULL"):
+        marks.setdefault(r["tender_id"], {})[r["item_id"]] = r["score"]
+    for tid, items in marks.items():
+        path = folder / f"{tid}.json"
+        if not path.is_file():
+            continue
+        try:
+            regs = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for c in regs.get("criteria", []):
+            if c["id"] in items:
+                scores.setdefault(c["name"][:80], []).append(items[c["id"]])
+    weakest = sorted(({"name": n, "avg": round(sum(v) / len(v)), "times": len(v)} for n, v in scores.items()),
+                     key=lambda x: (x["avg"], -x["times"]))[:6]
+    return {"tenders": len(tenders), "accepted": sum(t["status"] == "accepted" for t in tenders.values()),
+            "decided": len(decided), "won": len(won),
+            "rate": round(100 * len(won) / len(decided)) if decided else None,
+            "by_type": dict(sorted(by_type.items(), key=lambda kv: -kv[1]["tenders"])),
+            "rivals": rivals.most_common(5), "avg_rank": round(sum(ranks) / len(ranks), 1) if ranks else None,
+            "weakest": weakest,
+            "lessons": [{"tender_id": o["tender_id"], "result": o["result"], "lesson": o["lesson"]}
+                        for o in outcomes if o.get("lesson")][-6:][::-1]}

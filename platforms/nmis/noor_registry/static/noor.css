@@ -221,9 +221,9 @@ section.warning { color: inherit; background: color-mix(in srgb, var(--warn) 10%
 .hero p { color: var(--muted); max-width: 60ch; margin: 0; }
 .hero-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
 .attention { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; margin-top: 1.5rem; }
-.attention a { display: block; padding: .9rem 1rem; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--card); text-decoration: none; color: var(--ink); }
-.attention a strong { display: block; font-size: var(--step-2); line-height: 1.2; }
-.attention a span { color: var(--muted); font-size: var(--step--1); }
+.attention a, .attention > span { display: block; padding: .9rem 1rem; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--card); text-decoration: none; color: var(--ink); }
+.attention a strong, .attention > span strong { display: block; font-size: var(--step-2); line-height: 1.2; }
+.attention a span, .attention > span > span { color: var(--muted); font-size: var(--step--1); }
 .attention a:hover { border-color: var(--brand); }
 
 .progress { display: inline-flex; gap: .3rem; align-items: center; }

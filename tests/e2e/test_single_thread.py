@@ -208,3 +208,6 @@ def test_whole_tender_to_final_report(thread_env, client_for):
     entity = query(app, "SELECT issuing_entity FROM tenders WHERE tender_id = ?", (tender_id,))[0][0]
     library = pm.get("/library").get_data(as_text=True)
     assert entity in library and "1 (100%)" in library
+    insights = pm.get("/insights").get_data(as_text=True)
+    assert "مؤشرات الفوز والخسارة" in insights and "100%" in insights and "منهجية واضحة" in insights
+    assert "فين بنخسر درجات" in insights and "75 من 100" in insights

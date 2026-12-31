@@ -211,3 +211,40 @@ def test_whole_tender_to_final_report(thread_env, client_for):
     insights = pm.get("/insights").get_data(as_text=True)
     assert "مؤشرات الفوز والخسارة" in insights and "100%" in insights and "منهجية واضحة" in insights
     assert "فين بنخسر درجات" in insights and "75 من 100" in insights
+
+
+def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):
+    """003: the team writes its own proposal in Word, uploads it with the booklet from the browser,
+    and JoUReady reviews it like a built one: findings, gaps, then the final report."""
+    import io
+
+    from docx import Document
+    app = thread_env
+    pm = client_for("pm")
+    tender_id = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
+    assert post(pm, f"/tenders/{tender_id}/accept", decision="approved").status_code == 302
+    rfp = (Path(app.config.exchange_dir) / "rfp.docx").read_bytes()
+    assert post(pm, f"/tenders/{tender_id}/rfp", rfp=(io.BytesIO(rfp), "كراسة.docx")).status_code == 302
+    booklet = f"{tender_id}-rfp.docx"
+    assert (Path(app.config.exchange_dir) / booklet).is_file()
+
+    doc = Document()
+    for text in ("العرض الفني لشبكة المياه والصرف",
+                 "منهجية التنفيذ: الحفر والتمديد وغرف التفتيش طبقًا للكود الصحي السعودي SBC 701.",
+                 "الأحمال والإنشاءات المؤقتة حسب SBC 301.",
+                 "مدة التنفيذ 18 شهرا، والهيكل التنظيمي يضم مدير مشروع بخبرة 15 سنة."):
+        doc.add_paragraph(text)
+    buf = io.BytesIO()
+    doc.save(buf)
+    assert post(pm, f"/tenders/{tender_id}/proposal-upload",
+                proposal=(io.BytesIO(buf.getvalue()), "عرض الفريق.docx")).status_code == 302
+    assert post(pm, f"/tenders/{tender_id}/review", rfp_name=booklet).status_code == 302
+    reports = query(app, "SELECT report_id, proposal_version FROM review_reports WHERE tender_id = ?", (tender_id,))
+    assert len(reports) == 1 and reports[0][1] == 1
+    findings = query(app, "SELECT criterion_id, result, message FROM findings WHERE report_id = ?", (reports[0][0],))
+    assert findings and any("801" in (m or "") for _, _, m in findings)
+    assert not any(c == "ACT-01" for c, _, _ in findings)   # no ATPAS activity sections in a team proposal
+    assert post(pm, f"/tenders/{tender_id}/registers", booklet=booklet).status_code == 302
+    page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
+    assert "مرفوع من الفريق" in page
+    assert pm.get(f"/tenders/{tender_id}/report.json").status_code == 200

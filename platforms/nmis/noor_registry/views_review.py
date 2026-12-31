@@ -41,6 +41,19 @@ def resolve_rfp(exchange_dir: Path, name: str) -> Path:
 bp = Blueprint("review", __name__)
 
 
+def review_document(tender, version) -> dict:
+    """The tender record JoUReady reviews against.
+
+    A proposal the team wrote and uploaded has no ATPAS activity sections, so the activity check is
+    left out for it (no codes); a tender whose project type was never chosen reviews as ``unspecified``.
+    """
+    doc = tender_document(tender)
+    if json.loads(version["activity_codes"] or "[]") == ["uploaded"]:
+        doc["activity_codes"] = []
+    doc["project_type"] = doc.get("project_type") or "unspecified"
+    return doc
+
+
 @bp.post("/tenders/<tender_id>/review")
 @state_change
 @login_required
@@ -64,7 +77,7 @@ def run_review(tender_id):
             shutil.copyfile(rfp_src, work / "rfp.docx")
             artifacts = store(config)
             (work / "proposal.docx").write_bytes(artifacts.read_bytes(version["sha256"]))
-            (work / "tender.json").write_text(json.dumps(tender_document(tender), ensure_ascii=False),
+            (work / "tender.json").write_text(json.dumps(review_document(tender, version), ensure_ascii=False),
                                               encoding="utf-8")
             run_platform_cli("jouready", "jr_cli.review", [
                 "--root", str(work), "--rfp", str(work / "rfp.docx"),

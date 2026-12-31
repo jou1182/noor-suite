@@ -71,7 +71,10 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path):
             "requirements": [{"id": "REQ-001", "type": "D", "text": "صورة السجل التجاري", "criterion": "—"},
                              {"id": "REQ-002", "type": "S", "text": "الاختبار الهيدروستاتيكي", "criterion": "E-01"}],
             "codes": ["301", "701"], "passing_mark": 70, "weight_total": 100}
-    context = proposal_context(regs, "water_network", ["001", "002", "003"], library)
+    context = proposal_context(regs, "water_network", ["001", "002", "003"], library,
+                               [{"role": "مدير المشروع", "years": 10, "cvs": ["م. أحمد - مدير مشروع (16 سنة)"],
+                                 "status": "OK"}],
+                               [{"title": "شبكة مياه حي ألف", "kind": "project_similar"}])
     assert context["booklet_codes"][0].startswith("SBC 301")
     result = build(tender=TENDER, library=library, profile=_profile(), out_dir=tmp_path, version=2,
                    requested_by="pm", context=context)
@@ -84,4 +87,6 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path):
     assert "REQ-001" in cells and "0.x خطابات الالتزام والمستندات النظامية" in cells
     assert [p.style.name for p in doc.paragraphs if p.text.startswith("[001]")] == ["Heading 2"]
     assert "TOC" in doc.element.xml and "w:updateFields" in doc.settings.element.xml
+    assert "الكوادر الرئيسية المقترحة" in text and "م. أحمد - مدير مشروع (16 سنة)" in cells
+    assert "شبكة مياه حي ألف" in cells and "مشروع مماثل" in cells
     assert result["record"]["activity_codes"] == ["001", "002", "003"]

@@ -450,7 +450,8 @@ def section_of_text(text: str) -> str:
 
 
 def proposal_context(regs: dict | None, project_type: str | None, codes: list[str],
-                     library: dict) -> dict:
+                     library: dict, staffing: list[dict] | None = None,
+                     projects: list[dict] | None = None) -> dict:
     """What ATPAS needs to lay the proposal out the way the evaluator reads it.
 
     The proposal follows the skeleton sections; each section lists the booklet criteria it answers
@@ -473,7 +474,13 @@ def proposal_context(regs: dict | None, project_type: str | None, codes: list[st
             "booklet_codes": named,
             "matrix": compliance_matrix(regs, outline),
             "pass_mark": (regs or {}).get("passing_mark"),
-            "weight_total": (regs or {}).get("weight_total")}
+            "weight_total": (regs or {}).get("weight_total"),
+            # Section 6 (team and experience) from the company vault: who fills each booklet role, and
+            # the similar, completed and ongoing projects for this project type.
+            "team": [{"role": t["role"], "years": t.get("years"), "cv": (t.get("cvs") or [None])[0],
+                      "status": t["status"]} for t in staffing or []],
+            "projects": [{"title": p["title"], "kind": EVIDENCE_KINDS.get(p["kind"], p["kind"])}
+                         for p in (projects or [])][:15]}
 
 
 def proposal_outline(criteria: list[dict]) -> list[dict]:

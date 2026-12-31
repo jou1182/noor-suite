@@ -118,7 +118,17 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
             heading(f"[{code}] {library[code]['title']}", 2)
             for text in library[code]["paragraphs"]:
                 para(text)
-        if not s.get("criteria") and not any(c in accepted for c in s.get("activities", [])):
+        has_team = s["no"] == "6" and (context.get("team") or context.get("projects"))
+        if s["no"] == "6" and context.get("team"):
+            heading("الكوادر الرئيسية المقترحة", 2)
+            status_ar = {"OK": "مطابق", "WEAK_MATCH": "خبرة أقل من المطلوب", "INSUFFICIENT": "لسه مفيش مرشح"}
+            table(["الوظيفة", "الخبرة المطلوبة", "المرشح من خزنة الشركة", "الحالة"],
+                  [[t["role"], f"{t['years']} سنة" if t.get("years") else "—", t.get("cv") or "—",
+                    status_ar.get(t["status"], t["status"])] for t in context["team"]])
+        if s["no"] == "6" and context.get("projects"):
+            heading("المشاريع المماثلة والمكتملة والجارية", 2)
+            table(["المشروع", "النوع"], [[p["title"], p["kind"]] for p in context["projects"]])
+        if not s.get("criteria") and not has_team and not any(c in accepted for c in s.get("activities", [])):
             para("مفيش معيار في الكراسة ولا نشاط في المكتبة للقسم ده؛ يتكتب من الفريق لو مطلوب.")
     left = [c for c in accepted if c not in placed]
     if left:

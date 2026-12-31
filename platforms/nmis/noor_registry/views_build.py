@@ -36,7 +36,11 @@ def _context(config, tender, codes: list[str], content) -> dict:
     except (OSError, ValueError):
         regs = None
     library = json.loads(content.read_text(encoding="utf-8"))
-    return knowledge.proposal_context(regs, tender["project_type"], codes, library)
+    with knowledge.open_kb(config.data_dir) as kb:
+        cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
+        projects = knowledge.asset_check(kb, tender["closing_at"], tender["project_type"])["projects"]
+    return knowledge.proposal_context(regs, tender["project_type"], codes, library,
+                                      knowledge.staffing_match(regs, cvs) if regs else [], projects)
 
 
 @bp.post("/tenders/<tender_id>/build")

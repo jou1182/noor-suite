@@ -39,7 +39,9 @@ def radar_list():
             rows = []
         finally:
             conn.close()
-    return render_template("tenders/radar.html", rows=_triage(rows), configured=path is not None)
+    from .views_tenders import PROJECT_TYPE_AR
+    return render_template("tenders/radar.html", rows=_triage(rows), configured=path is not None,
+                           type_labels=PROJECT_TYPE_AR)
 
 
 def _triage(rows):
@@ -63,7 +65,16 @@ def _triage(rows):
             row["days_left"] = None
         row["tender_id"] = known.get(r["reference"])
         row["memory"] = memory.get(r["agency"])
+        row["type"] = knowledge.type_from_title(r["title"])
         out.append(row)
+    # The same transparent go/no-go the tender page shows, run on the radar row before importing it.
+    with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+        for row in out:
+            if row["days_left"] is not None and row["days_left"] < 0:
+                row["fit"] = None
+                continue
+            row["fit"] = knowledge.go_no_go(db(), kb, {"closing_at": row["deadline"], "project_type": row["type"],
+                                                       "tender_id": ""})
     return out
 
 

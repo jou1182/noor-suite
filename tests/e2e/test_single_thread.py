@@ -129,6 +129,7 @@ def test_radar_page_sends_candidate_to_import(thread_env, client_for):
     assert response.status_code == 302 and "/tenders/NT-" in response.location
     page = pm.get("/radar").get_data(as_text=True)
     assert "في السجل" in page and "يوم" in page
+    assert "ندخلها؟" in page and ("ادخل" in page or "ادرسها كويس" in page or "الأرجح لأ" in page)
     assert post(pm, "/radar/..%2Fx/send").status_code in (404, 409)
 
 

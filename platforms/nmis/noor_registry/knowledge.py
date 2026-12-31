@@ -31,6 +31,26 @@ PROJECT_MAP = {
     "buildings": {"registry": ("general_construction",), "sectors": ("buildings", "mep", "safety")},
 }
 
+# Words in a tender title that point to a project type (checked in this order; the first that fits wins).
+TITLE_TYPES = (
+    ("storm_network", ("سيول", "تصريف الامطار", "تصريف مياه الامطار", "درء", "storm", "drainage")),
+    ("sewer_network", ("صرف صحي", "الصرف الصحي", "مجاري", "sewer", "wastewater")),
+    ("water_network", ("مياه", "شبكة المياه", "خطوط نقل", "water")),
+    ("roads", ("طرق", "طريق", "سفلت", "اسفلت", "رصف", "road", "asphalt")),
+    ("buildings", ("مبنى", "مباني", "انشاء مبنى", "مدرسة", "مستشفى", "building")),
+)
+
+
+def type_from_title(title: str | None) -> str | None:
+    """The project type a tender title most likely means, or ``None`` when no word fits."""
+    from .booklet import normalize
+    t = normalize(title or "").lower()
+    for kind, words in TITLE_TYPES:
+        if any(normalize(w).lower() in t for w in words):
+            return kind
+    return None
+
+
 # Source: JoUReady review constitution v3.1 (owner's repo), table "مرجع الأكواد حسب القطاع".
 # The table is for checking that a proposal cites consistent standards; editions and clauses
 # come from the booklet, never from memory.

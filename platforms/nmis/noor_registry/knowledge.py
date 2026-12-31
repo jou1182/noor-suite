@@ -737,3 +737,29 @@ def portfolio(registry_conn, kb, data_dir) -> dict:
             "weakest": weakest,
             "lessons": [{"tender_id": o["tender_id"], "result": o["result"], "lesson": o["lesson"]}
                         for o in outcomes if o.get("lesson")][-6:][::-1]}
+
+
+def criteria_coverage(criteria: list[dict], proposal_text: str | None) -> dict[str, dict]:
+    """Does the proposal say anything about each booklet criterion? A word-level check, no AI.
+
+    A criterion counts as answered when a paragraph of the proposal holds at least two of its meaningful
+    words (or its only word); the best paragraph is quoted so the reviewer can confirm it in seconds.
+    It never scores: it only points at criteria the proposal seems silent on.
+    """
+    from .booklet import _words
+    if not proposal_text:
+        return {}
+    paras = [(p.strip(), _words(p)) for p in proposal_text.splitlines() if p.strip()]
+    out = {}
+    for c in criteria or []:
+        words = set(c.get("words") or [])
+        if not words:
+            continue
+        need = 1 if len(words) == 1 else 2
+        best, hits = "", 0
+        for text, have in paras:
+            n = len(words & have)
+            if n > hits:
+                best, hits = text, n
+        out[c["id"]] = {"covered": hits >= need, "hits": hits, "of": len(words), "quote": best[:180] if hits else ""}
+    return out

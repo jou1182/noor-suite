@@ -248,4 +248,9 @@ def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):
     assert post(pm, f"/tenders/{tender_id}/registers", booklet=booklet).status_code == 302
     page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
     assert "مرفوع من الفريق" in page
+    # Coverage: the team proposal speaks to method and organisation, and is silent on quality and safety.
+    assert "في العرض: «" in page and "العرض ساكت تقريبًا عن المعيار ده" in page
+    data = json.loads(pm.get(f"/tenders/{tender_id}/report.json").get_data(as_text=True))
+    assert any("العرض ساكت تقريبًا" in a["action"] for a in data["actions"])
+    assert data["notes"]["coverage"] and False in data["notes"]["coverage"].values()
     assert pm.get(f"/tenders/{tender_id}/report.json").status_code == 200

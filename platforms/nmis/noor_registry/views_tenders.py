@@ -167,7 +167,24 @@ def _matrix(tender_id):
         with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
             cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
         out["staffing"] = knowledge.staffing_match(regs, cvs)
+        out["coverage"] = knowledge.criteria_coverage(regs["criteria"], _proposal_text(tender_id))
     return out
+
+
+def _proposal_text(tender_id: str) -> str | None:
+    """The text of the newest proposal version (built or uploaded), or ``None`` when there is none."""
+    from flask import current_app
+
+    from .artifacts import StoreError
+    from .thread_tools import docx_text, store
+    row = db().execute("SELECT sha256 FROM proposal_versions WHERE tender_id = ? ORDER BY version DESC LIMIT 1",
+                       (tender_id,)).fetchone()
+    if row is None:
+        return None
+    try:
+        return docx_text(store(current_app.config["NOOR_CONFIG"]).read_bytes(row["sha256"]))
+    except (StoreError, OSError, ValueError):
+        return None
 
 
 def _consistency(tender_id):

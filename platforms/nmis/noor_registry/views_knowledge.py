@@ -562,7 +562,8 @@ def _report_inputs(tender_id: str):
     cons = saved_consistency(tender_id)
     pack = knowledge.fix_pack(m.get("sheet"), m["regs"], m.get("staffing", []), cvs, cons, assets, findings,
                               m.get("outline"))
-    return row, report.build(dict(row), m["regs"], m.get("marks", {}), m.get("sheet", {}), cons, pack, findings)
+    return row, report.build(dict(row), m["regs"], m.get("marks", {}), m.get("sheet", {}), cons, pack, findings,
+                             m.get("coverage"))
 
 
 @bp.get("/tenders/<tender_id>/report")

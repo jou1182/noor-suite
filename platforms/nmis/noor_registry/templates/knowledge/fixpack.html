@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}حزمة الإغلاق — {{ tender.title }}{% endblock %}
+{% block crumb %}المنافسات / {{ tender.tender_id }} / حزمة الإغلاق{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>حزمة الإغلاق قبل التقديم</h1>
+    <p>{{ tender.title }} · {{ tender.issuing_entity }}. كل اللي لسه مفتوح في مكان واحد، وجنب كل بند الخطوة الجاية.</p>
+  </div>
+  <p class="muted ltr">{{ utc_now[:16] }} UTC</p>
+</div>
+
+<section class="panel" aria-labelledby="fb-h">
+  <div class="panel-head"><h2 id="fb-h">لوحة الإغلاق</h2><span class="muted">{{ pack.board | length }} بند مفتوح</span></div>
+  {% if pack.board %}
+  <ol>{% for b in pack.board %}<li><strong>{{ 'عاجل' if b.prio == 1 else 'مهم' }}:</strong> {{ b.what }} <span class="muted">{{ b.next }}</span></li>{% endfor %}</ol>
+  {% else %}<p>مفيش بنود مفتوحة من اللي المنصة شايفاه. ده مش بديل عن مراجعة الإنسان الأخيرة.</p>{% endif %}
+</section>
+
+{% if pack.alternatives %}
+<section class="panel" aria-labelledby="alt-h">
+  <div class="panel-head"><h2 id="alt-h">بدائل السير الذاتية</h2><span class="muted">أفضل 3 من الخزنة لكل وظيفة ضعيفة</span></div>
+  <div class="table-wrap"><table><thead><tr><th scope="col">الوظيفة</th><th scope="col">المطلوب</th><th scope="col">البدائل</th></tr></thead>
+    <tbody>{% for a in pack.alternatives %}<tr><td>{{ a.role }}</td><td>{% if a.years %}{{ a.years }} سنة{% else %}—{% endif %}</td>
+      <td>{% if a.options %}{{ a.options | join('، ') }}{% else %}<strong>مفيش في الخزنة</strong>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+{% if pack.matrix %}
+<section class="panel" aria-labelledby="cm-h">
+  <div class="panel-head"><h2 id="cm-h">مصفوفة الامتثال</h2><span class="muted">{{ pack.matrix | length }} متطلب، جاهزة للنسخ في العرض</span></div>
+  <div class="table-wrap"><table><thead><tr><th scope="col">المرجع</th><th scope="col">النوع</th><th scope="col">المتطلب من الكراسة</th><th scope="col">الرد</th><th scope="col">مكانه في العرض</th></tr></thead>
+    <tbody>{% for r in pack.matrix %}<tr><td class="ltr">{{ r.id }}</td><td class="ltr">{{ r.type }}</td><td>{{ r.text }}</td><td>نلتزم</td><td>{{ r.section }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="hint">«نلتزم» مسودة: غيّرها لأي بند فيه انحراف، واكتب الانحراف في قسم الانحرافات.</p>
+</section>
+{% endif %}
+
+{% if pack.plans %}
+<section class="panel" aria-labelledby="pl-h">
+  <div class="panel-head"><h2 id="pl-h">هياكل الخطط اللي الكراسة بتقيّمها</h2></div>
+  <div class="grid-2">{% for p in pack.plans %}<div class="criterion"><h3>{{ p.title }}</h3><ol>{% for h in p.heads %}<li>{{ h }}</li>{% endfor %}</ol></div>{% endfor %}</div>
+  <p class="hint">خطط الجودة والسلامة والبيئة بتتكتب لكل منافسة، لأن نطاقها بيتغير.</p>
+</section>
+{% endif %}
+<p><a href="{{ url_for('tenders.tender_page', tender_id=tender.tender_id) }}#review">ارجع لصفحة المنافسة</a></p>
+{% endblock %}

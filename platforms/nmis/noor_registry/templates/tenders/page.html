@@ -285,6 +285,7 @@
       <span class="hint">المدد، المدن المنسوخة، وبقايا القوالب. بالكود، من غير تكلفة.</span>
     </form>
     {% endif %}
+    <p><a href="{{ url_for('knowledge.fix_pack', tender_id=tender.tender_id) }}">افتح حزمة الإغلاق قبل التقديم</a> <span class="hint">كل المفتوح في مكان واحد، وبدائل السير، ومصفوفة الامتثال.</span></p>
     {% if consistency %}
     <h3 class="mt">فحص التناسق على الإصدار {{ consistency.version }}</h3>
     {% if consistency.findings %}{% for f in consistency.findings %}

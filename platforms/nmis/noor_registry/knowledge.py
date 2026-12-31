@@ -458,3 +458,77 @@ def client_profiles(registry_conn, kb, entity: str | None = None) -> list[dict]:
                     "usual_winner": winners.most_common(1)[0][0] if winners else None,
                     "lessons": [o["lesson"] for o in done if o.get("lesson")][-3:]})
     return out
+
+
+# Section headings for the plans a booklet usually scores, so a missing plan starts from a skeleton.
+PLAN_SKELETONS = {
+    "جود": ("خطة الجودة", ("الغرض والنطاق", "الهيكل التنظيمي للجودة والمسؤوليات", "إجراءات اعتماد المواد والعينات",
+                            "خطة الفحص والاختبار (ITP)", "ضبط المستندات والسجلات", "عدم المطابقة والإجراءات التصحيحية",
+                            "المراجعات الداخلية")),
+    "سلام": ("خطة الصحة والسلامة المهنية والبيئة", ("السياسة والأهداف", "الهيكل التنظيمي ومؤهلات مسؤولي السلامة",
+                                                     "تحليل المخاطر (JSA)", "تصاريح العمل", "التدريب والتوعية",
+                                                     "الطوارئ والإخلاء", "الإبلاغ عن الحوادث", "حماية البيئة")),
+    "مرور": ("خطة التحكم المروري", ("مراحل التحويلات", "اللوحات والحواجز", "التنسيق مع الجهات", "إدارة الإزعاج العام",
+                                     "المتابعة اليومية")),
+    "زمني": ("البرنامج الزمني", ("هيكل تجزئة الأعمال (WBS)", "الأنشطة والمدد والعلاقات", "المسار الحرج",
+                                  "توزيع الموارد البشرية والمعدات", "مراحل التسليم")),
+    "منهجي": ("منهجية التنفيذ", ("فهم نطاق العمل", "تسلسل الأعمال", "طرق التنفيذ لكل نشاط رئيسي", "المعدات",
+                                 "اللوجستيات وتجهيز الموقع", "التنسيق مع الجهات والمرافق")),
+}
+
+
+def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: list, consistency: dict | None,
+             assets: dict, findings: list[dict], outline: list[dict] | None) -> dict:
+    """Everything left to close before submission, in one list, each with the next step.
+
+    The owner's D-51 closing pack: a closing board, up to three CV alternatives for each weak role,
+    a compliance matrix ready to paste, and skeletons for the scored plans. Built by code, no model.
+    """
+    from .booklet import normalize
+    board: list[dict] = []
+    for g in (sheet or {}).get("failing_gates", []):
+        board.append({"prio": 1, "what": f"شرط عبور {g['id']}: {g['name'][:140]}", "next": "يتقفل قبل أي حاجة، لأنه بيستبعد العرض."})
+    for f in (consistency or {}).get("findings", []):
+        if f["severity"] == "high":
+            board.append({"prio": 1, "what": f["text"], "next": "صحّح العرض وأعد الفحص."})
+    for e in assets.get("missing", []):
+        board.append({"prio": 1, "what": f"مستند نظامي ناقص: {e}", "next": "ارفعه في الخزنة."})
+    for e in assets.get("expiring", []):
+        board.append({"prio": 2, "what": f"{e['title']} بينتهي {e['valid_until']} قبل الإغلاق", "next": "جدّده أو جهّز البديل."})
+    for r in (sheet or {}).get("recover_first", []):
+        board.append({"prio": 2, "what": f"{r['id']} {r['name'][:100]}: {r['at_risk']:g} درجة معرّضة",
+                      "next": "قوّي الدليل في القسم اللي بيرد عليه."})
+    for f in findings:
+        if f.get("result") != "match":
+            board.append({"prio": 2, "what": f"{f['criterion_id']}: {f['message'][:140]}", "next": "راجع الدليل من الكراسة."})
+    alternatives = []
+    for s in staffing:
+        if s["status"] == "OK":
+            continue
+        ranked = []
+        for cv in cvs:
+            m = YEARS.search(normalize(cv["title"]))
+            years = int(m.group(1)) if m else 0
+            score = (3 if s["role"] in _roles_in(cv["title"]) else 0) + min(years, 30) / 10
+            if score > 0:
+                ranked.append((score, cv["title"]))
+        alternatives.append({"role": s["role"], "years": s["years"], "status": s["status"],
+                             "options": [t for _, t in sorted(ranked, reverse=True)[:3]]})
+        board.append({"prio": 1 if s["status"] == "INSUFFICIENT" else 2,
+                      "what": f"وظيفة {s['role']}: {'مفيش سيرة مطابقة' if s['status'] == 'INSUFFICIENT' else 'الخبرة أقل من المطلوب'}",
+                      "next": "اختار من البدائل تحت أو اطلب سيرة."})
+    section_of = {}
+    for sec in outline or []:
+        for i in sec["items"]:
+            section_of[i["id"]] = f"{sec['no']}.x {sec['title']}"
+    matrix = [{"id": r["id"], "type": r["type"], "text": r["text"],
+               "section": section_of.get(r.get("criterion"), "0.x خطابات الالتزام والمستندات النظامية"
+                                          if r["type"] == "D" else "3.x منهجية التنفيذ والإنشاء")}
+              for r in (regs or {}).get("requirements", [])]
+    plans = []
+    names = normalize(" ".join(c["name"] for c in (regs or {}).get("criteria", [])))
+    for stem, (title, heads) in PLAN_SKELETONS.items():
+        if normalize(stem) in names:
+            plans.append({"title": title, "heads": heads})
+    board.sort(key=lambda b: b["prio"])
+    return {"board": board, "alternatives": alternatives, "matrix": matrix, "plans": plans}

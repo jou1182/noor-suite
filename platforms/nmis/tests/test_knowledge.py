@@ -157,3 +157,20 @@ def test_same_file_is_not_added_twice_and_entity_is_kept(nmis_app, client_for):
     assert second.status_code == 409 and "مرفوع قبل كده" in second.get_data(as_text=True)
     page = pm.get("/library").get_data(as_text=True)
     assert "شركة شقيقة" in page and "2030-01-01" in page
+
+
+def test_fix_pack_page_and_board(nmis_app, client_for):
+    from app_fixtures import candidate, give_creation_grant, write_exchange
+    from noor_registry.knowledge import fix_pack
+    pack = fix_pack({"failing_gates": [{"id": "G-01", "name": "شهادة التصنيف"}], "recover_first": []},
+                    {"requirements": [{"id": "REQ-001", "type": "D", "text": "يقدم شهادة", "criterion": "—"}],
+                     "criteria": [{"id": "E-01", "name": "خطة الجودة", "weight": 10}]},
+                    [{"role": "مدير المشروع", "years": 10, "status": "INSUFFICIENT"}],
+                    [{"title": "علي - مدير مشروع (12 سنة)"}], None, {"missing": [], "expiring": []}, [], None)
+    assert pack["board"][0]["prio"] == 1 and pack["plans"][0]["title"] == "خطة الجودة"
+    assert pack["alternatives"][0]["options"] == ["علي - مدير مشروع (12 سنة)"]
+    give_creation_grant(nmis_app, "pm")
+    write_exchange(nmis_app, "cand.json", candidate())
+    pm = client_for("pm")
+    tid = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
+    assert "لوحة الإغلاق" in pm.get(f"/tenders/{tid}/fix-pack").get_data(as_text=True)

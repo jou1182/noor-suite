@@ -425,3 +425,29 @@ def rfi_csv(tender_id):
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f"attachment; filename=RFI_{tender_id}.csv"})
 
+
+
+@bp.get("/tenders/<tender_id>/fix-pack")
+@login_required
+def fix_pack(tender_id):
+    """The closing pack: what is left before submission, CV alternatives, compliance matrix, plan skeletons."""
+    from .views_tenders import _matrix
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    row = db().execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+    if row is None:
+        abort(404)
+    m = _matrix(tender_id) or {}
+    with knowledge.open_kb(_config().data_dir) as kb:
+        cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
+        assets = knowledge.asset_check(kb, row["closing_at"], row["project_type"])
+    findings = [dict(r) for r in db().execute(
+        "SELECT f.* FROM findings f JOIN review_reports r ON r.report_id = f.report_id WHERE r.tender_id = ?"
+        " AND r.proposal_version = (SELECT MAX(proposal_version) FROM review_reports WHERE tender_id = ?)",
+        (tender_id, tender_id))]
+    pack = knowledge.fix_pack(m.get("sheet"), m.get("regs"), m.get("staffing", []), cvs,
+                              saved_consistency(tender_id), assets, findings, m.get("outline"))
+    return render_template("knowledge/fixpack.html", tender=row, pack=pack, utc_now=utc_now())

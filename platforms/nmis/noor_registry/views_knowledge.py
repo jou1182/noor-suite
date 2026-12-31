@@ -516,3 +516,23 @@ def final_report_json(tender_id):
 def _status_ar():
     from . import booklet
     return booklet.STATUS
+
+
+@bp.get("/tenders/<tender_id>/report.docx")
+@login_required
+def final_report_docx(tender_id):
+    """The final report as a Word file in the house style (Tajawal, fern green, cream)."""
+    from flask import Response
+
+    from . import report
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    _row, rep = _report_inputs(tender_id)
+    if rep is None:
+        return message("ابنِ سجلات الكراسة الأول من مرحلة التحليل.", 409)
+    return Response(report.to_docx(rep),
+                    mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename=JoUReady_{tender_id}.docx"})

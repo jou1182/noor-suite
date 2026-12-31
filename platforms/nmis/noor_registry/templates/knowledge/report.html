@@ -7,7 +7,7 @@
     <h1>{{ rep.verdict.status }}</h1>
     <p>{{ tender.title }} · {{ tender.issuing_entity }}. تقرير المراجعة النهائي بهيكل دستور JoUReady، مبني من مراحل النور اللي قبله.</p>
   </div>
-  <p><a href="{{ url_for('knowledge.final_report_json', tender_id=tender.tender_id) }}">نزّل JSON لقالب التقرير</a></p>
+  <p><a href="{{ url_for('knowledge.final_report_docx', tender_id=tender.tender_id) }}">نزّل التقرير Word</a> · <a href="{{ url_for('knowledge.final_report_json', tender_id=tender.tender_id) }}">JSON لقالب التقرير</a></p>
 </div>
 
 <section class="panel" aria-labelledby="eb-h">

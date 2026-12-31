@@ -71,7 +71,8 @@ def build(tender: dict, regs: dict, marks: dict, sheet: dict, consistency: dict 
                     f"{len(regs.get('boq', []))} بند BOQ و{len(gates)} من {len(gates)} شرط عبور — لا يوجد بند بلا حكم"
                     + (f" ({len(unjudged)} بند اتحوّل من «لسه» إلى MS)." if unjudged else "."))
     top = sorted((r for r in sheet.get("rows", []) if r["at_risk"] > 0), key=lambda r: -r["at_risk"])[:3]
-    actions = [{"priority": "P1" if b["prio"] == 1 else "P2", "action": f"{b['what']}. {b['next']}"} for b in pack["board"]]
+    actions = [{"priority": "P1" if b["prio"] == 1 else "P2", "action": f"{b['what'].rstrip('.')}. {b['next']}"}
+               for b in pack["board"]]
     return {
         "meta": {"project": tender["title"], "owner": tender["issuing_entity"], "tender_no": tender["etimad_ref"] or tender["tender_id"],
                  "sector": tender["project_type"] or "", "review_date": date.today().isoformat(), "mode": "full",
@@ -93,3 +94,113 @@ def build(tender: dict, regs: dict, marks: dict, sheet: dict, consistency: dict 
                   "review_findings": [f"{f['criterion_id']}: {f['message'][:160]}" for f in findings if f.get("result") != "match"]},
         "unjudged": unjudged,
     }
+
+
+FERN, CREAM, FONT = "4A7C59", "FDFBF3", "Tajawal"
+
+
+def to_docx(rep: dict) -> bytes:
+    """The final report as a Word file in the owner's house style: Tajawal, fern-green headings and table
+    headers with white text, cream page background, right-to-left."""
+    import io
+
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt, RGBColor
+
+    doc = Document()
+    bg = OxmlElement("w:background")
+    bg.set(qn("w:color"), CREAM)
+    doc.element.insert(0, bg)
+    doc.settings.element.append(OxmlElement("w:displayBackgroundShape"))
+    style = doc.styles["Normal"]
+    style.font.name = FONT
+    style.font.size = Pt(11)
+    style.element.rPr.rFonts.set(qn("w:cs"), FONT)
+    style.element.rPr.rFonts.set(qn("w:eastAsia"), FONT)
+
+    def rtl(par):
+        ppr = par._p.get_or_add_pPr()
+        ppr.append(OxmlElement("w:bidi"))
+        par.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for run in par.runs:
+            run.font.name = FONT
+            run._r.get_or_add_rPr().append(OxmlElement("w:rtl"))
+        return par
+
+    def heading(text, level=1):
+        par = doc.add_heading(text, level)
+        for run in par.runs:
+            run.font.color.rgb = RGBColor.from_string(FERN)
+            run.font.name = FONT
+        return rtl(par)
+
+    def para(text):
+        return rtl(doc.add_paragraph(text))
+
+    def table(headers, rows):
+        t = doc.add_table(rows=1, cols=len(headers))
+        t.style = "Table Grid"
+        tbl_pr = t._tbl.tblPr
+        tbl_pr.append(OxmlElement("w:bidiVisual"))
+        for cell, text in zip(t.rows[0].cells, headers, strict=True):
+            shd = OxmlElement("w:shd")
+            shd.set(qn("w:val"), "clear")
+            shd.set(qn("w:fill"), FERN)
+            cell._tc.get_or_add_tcPr().append(shd)
+            cell.text = ""
+            run = cell.paragraphs[0].add_run(text)
+            run.font.bold = True
+            run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+            rtl(cell.paragraphs[0])
+        for row in rows:
+            cells = t.add_row().cells
+            for cell, text in zip(cells, row, strict=True):
+                cell.text = str(text if text is not None else "—")
+                rtl(cell.paragraphs[0])
+        return t
+
+    m, v = rep["meta"], rep["verdict"]
+    title = doc.add_heading(f"تقرير المراجعة الفنية: {m['project']}", 0)
+    for run in title.runs:
+        run.font.color.rgb = RGBColor.from_string(FERN)
+    rtl(title)
+    para(f"الجهة: {m['owner']} · رقم المنافسة: {m['tender_no']} · تاريخ المراجعة: {m['review_date']}")
+    heading("الملخص التنفيذي")
+    para(f"الحكم العام: {v['status']}")
+    para(f"الدرجة الفنية الموزونة (تقديري): {v['estimated_score']}"
+         + (f" · الحد الأدنى للنجاح: {m['technical_pass_mark']}" if m.get("technical_pass_mark") is not None else ""))
+    para(v["summary"])
+    if v.get("at_risk_top"):
+        heading("أعلى المعايير في الدرجات المعرّضة للخطر", 2)
+        for t in v["at_risk_top"]:
+            para("• " + t)
+    if v.get("top_fixes"):
+        heading("أهم التعديلات الفورية", 2)
+        for t in v["top_fixes"]:
+            para("• " + t)
+    if rep["alerts"]:
+        heading("تنبيهات الاستبعاد")
+        for a in rep["alerts"]:
+            para("• " + a["text"])
+    heading("المعايير وشروط العبور")
+    table(["المرجع", "المعيار", "النوع", "الوزن", "الدرجة", "الحكم"],
+          [(c["id"], c["name"], "شرط عبور" if c["kind"] == "gate" else "مرجّح", c.get("weight"), c.get("score"),
+            c["status"]) for c in rep["criteria"]])
+    if rep["mandatory"]:
+        heading("المتطلبات الإلزامية (M)")
+        table(["المرجع", "المتطلب", "الحكم"], [(q["id"], q["requirement"], q["status"]) for q in rep["mandatory"]])
+    if rep["compliance"]:
+        heading("مصفوفة المطابقة (S وD)")
+        table(["المرجع", "النوع", "المتطلب", "الحكم"],
+              [(q["id"], q["type"], q["requirement"], q["status"]) for q in rep["compliance"]])
+    if rep["documents"]:
+        heading("تذكيرات خارج التقييم الفني")
+        for d in rep["documents"]:
+            para("• " + d["name"])
+    para("أُعد هذا التقرير آليًا من سجلات منصة النور وأحكام المراجعين؛ القرار النهائي للمعتمد.")
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()

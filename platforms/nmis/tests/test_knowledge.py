@@ -207,6 +207,14 @@ def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
     assert tender_page.status_code == 200 and "هيكل العرض الفني حسب معايير الكراسة" in tender_page.get_data(as_text=True)
     data = json.loads(pm.get(f"/tenders/{tid}/report.json").get_data(as_text=True))
     assert set(data) >= {"meta", "verdict", "criteria", "mandatory", "compliance"} and "unjudged" not in data
+    word = pm.get(f"/tenders/{tid}/report.docx")
+    assert word.status_code == 200 and word.data.startswith(b"PK")
+    import io as _io
+
+    from docx import Document
+    wdoc = Document(_io.BytesIO(word.data))
+    text = "\n".join(p.text for p in wdoc.paragraphs)
+    assert "الملخص التنفيذي" in text and wdoc.styles["Normal"].font.name == "Tajawal"
 
 
 def test_sbc_parts_named_by_the_booklet_and_suggested_by_type():

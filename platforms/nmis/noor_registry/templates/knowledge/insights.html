@@ -35,7 +35,7 @@
   <h2 id="type-h">حسب نوع المشروع</h2>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">النوع</th><th scope="col">منافسات</th><th scope="col">فزنا</th><th scope="col">النسبة</th></tr></thead>
-    <tbody>{% for t, r in p.by_type.items() %}<tr><td>{{ type_labels.get(t, t) }}</td><td>{{ r.tenders }}</td><td>{{ r.won }} من {{ r.decided }}</td><td>{{ r.rate ~ "%" if r.rate is not none else "—" }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for t, r in p.by_type.items() %}<tr><td>{{ "نوع المشروع مش متحدد" if t == "—" else type_labels.get(t, t) }}</td><td>{{ r.tenders }}</td><td>{{ r.won }} من {{ r.decided }}</td><td>{{ r.rate ~ "%" if r.rate is not none else "—" }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 

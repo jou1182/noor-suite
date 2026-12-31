@@ -86,11 +86,38 @@ def _toc(doc) -> None:
     settings.append(settings.makeelement(qn("w:updateFields"), {qn("w:val"): "true"}))
 
 
-def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, heading, table) -> None:
+def _summary_lines(context: dict, accepted: list[str], tender: dict, company: str) -> list[str]:
+    """A short opening summary built only from facts the platform holds (no model, nothing invented)."""
+    sections = context.get("sections") or []
+    criteria = [c for s in sections for c in s.get("criteria", [])]
+    weight = sum(float(c.get("weight") or 0) for c in criteria)
+    lines = [f"تتقدم {company} بعرضها الفني لمنافسة «{tender['title']}» لصالح {tender['issuing_entity']}."]
+    if criteria:
+        lines.append(f"العرض مرتب بنفس معايير التقييم في الكراسة: {len(criteria)} معيار بإجمالي وزن {weight:g}، "
+                     "ولكل معيار قسم بيرد عليه بالاسم.")
+    if accepted:
+        lines.append(f"منهجية التنفيذ بتغطي {len(accepted)} نشاط من مكتبة الشركة المعتمدة.")
+    team = [t for t in context.get("team") or [] if t.get("cv")]
+    if team:
+        lines.append(f"الكوادر الرئيسية متحددة لـ {len(team)} وظيفة من اللي الكراسة طالباها.")
+    if context.get("booklet_codes") or context.get("standards"):
+        lines.append("الأعمال هتتنفذ طبقًا لكود البناء السعودي والمواصفات اللي الكراسة بتسميها.")
+    if context.get("matrix"):
+        lines.append(f"ملحق مصفوفة الالتزام بيرد على {len(context['matrix'])} متطلب من متطلبات الكراسة.")
+    return lines
+
+
+def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, heading, table,
+              summary: list[str] | None = None) -> None:
     """The evaluator's layout: criteria response, one chapter per section, codes, compliance matrix."""
     heading("المحتويات", 1)
     _toc(doc)
     doc.add_page_break()
+    if summary:
+        heading("ملخص العرض", 1)
+        for line in summary:
+            para(line)
+        doc.add_page_break()
     sections = context.get("sections") or []
     criteria = [(c, s) for s in sections for c in s.get("criteria", [])]
     heading("الاستجابة لمعايير التقييم", 1)
@@ -227,7 +254,8 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
     para(f"مقدَّم من: {profile['company_name']} — الإصدار {version}")
     doc.add_page_break()
     if context:
-        _laid_out(doc, context, accepted, library, para, heading, table)
+        _laid_out(doc, context, accepted, library, para, heading, table,
+                  _summary_lines(context, accepted, tender, profile["company_name"]))
     else:
         para("فهرس الأنشطة", size=16, bold=True, color=primary)
         for code in accepted:

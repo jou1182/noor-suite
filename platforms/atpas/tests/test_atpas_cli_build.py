@@ -87,6 +87,8 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path):
     assert "REQ-001" in cells and "0.x خطابات الالتزام والمستندات النظامية" in cells
     assert [p.style.name for p in doc.paragraphs if p.text.startswith("[001]")] == ["Heading 2"]
     assert "TOC" in doc.element.xml and "w:updateFields" in doc.settings.element.xml
+    assert "ملخص العرض" in text and "3 معيار بإجمالي وزن 100" in text and "3 نشاط" in text
+    assert "الكوادر الرئيسية متحددة لـ 1 وظيفة" in text
     assert "الكوادر الرئيسية المقترحة" in text and "م. أحمد - مدير مشروع (16 سنة)" in cells
     assert "شبكة مياه حي ألف" in cells and "مشروع مماثل" in cells
     assert result["record"]["activity_codes"] == ["001", "002", "003"]

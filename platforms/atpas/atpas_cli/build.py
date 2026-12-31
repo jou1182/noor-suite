@@ -68,7 +68,9 @@ def _toc(doc) -> None:
     """A Word table of contents field; Word fills it when the file opens (updateFields is set)."""
     p = doc.add_paragraph()
     run = p.add_run()
-    for kind, text in (("begin", None), (None, 'TOC \\o "1-2" \\h \\z \\u'), ("separate", None),
+    switch = chr(92)  # Word field switches start with a backslash
+    field = f'TOC {switch}o "1-2" {switch}h {switch}z {switch}u'
+    for kind, text in (("begin", None), (None, field), ("separate", None),
                        (None, None), ("end", None)):
         if kind:
             run._r.append(run._r.makeelement(qn("w:fldChar"), {qn("w:fldCharType"): kind}))

@@ -193,6 +193,13 @@ def to_docx(rep: dict) -> bytes:
     table(["المرجع", "المعيار", "النوع", "الوزن", "الدرجة", "الحكم"],
           [(c["id"], c["name"], "شرط عبور" if c["kind"] == "gate" else "مرجّح", c.get("weight"), c.get("score"),
             c["status"]) for c in rep["criteria"]])
+    coverage = (rep.get("notes") or {}).get("coverage") or {}
+    if coverage:
+        heading("تغطية المعايير في العرض", 2)
+        para("فحص كلمات من غير ذكاء اصطناعي: هل في فقرة في العرض بتتكلم عن المعيار؟ مش بيقيّم الجودة.")
+        table(["المرجع", "المعيار", "في العرض"],
+              [(c["id"], c["name"], "موجود" if coverage[c["id"]] else "مش لاقيين له فقرة")
+               for c in rep["criteria"] if c["kind"] == "weighted" and c["id"] in coverage])
     if rep["mandatory"]:
         heading("المتطلبات الإلزامية (M)")
         table(["المرجع", "المتطلب", "الحكم"], [(q["id"], q["requirement"], q["status"]) for q in rep["mandatory"]])

@@ -254,6 +254,12 @@ def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):
     assert any("العرض ساكت تقريبًا" in a["action"] for a in data["actions"])
     assert data["notes"]["coverage"] and False in data["notes"]["coverage"].values()
     assert "العرض ساكت تقريبًا" in pm.get(f"/tenders/{tender_id}/fix-pack").get_data(as_text=True)
+    import io
+
+    from docx import Document as _Doc
+    word = _Doc(io.BytesIO(pm.get(f"/tenders/{tender_id}/report.docx").data))
+    cells = [c.text for t in word.tables for r in t.rows for c in r.cells]
+    assert "مش لاقيين له فقرة" in cells and "موجود" in cells
     assert sum("العرض ساكت تقريبًا" in a["action"] for a in data["actions"]) == \
         list(data["notes"]["coverage"].values()).count(False)
     assert pm.get(f"/tenders/{tender_id}/report.json").status_code == 200

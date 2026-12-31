@@ -203,6 +203,8 @@ def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
     (folder / f"{tid}.json").write_text(json.dumps(regs, ensure_ascii=False), encoding="utf-8")
     page = pm.get(f"/tenders/{tid}/report").get_data(as_text=True)
     assert "الملخص التنفيذي" in page
+    tender_page = pm.get(f"/tenders/{tid}")
+    assert tender_page.status_code == 200 and "هيكل العرض الفني حسب معايير الكراسة" in tender_page.get_data(as_text=True)
     data = json.loads(pm.get(f"/tenders/{tid}/report.json").get_data(as_text=True))
     assert set(data) >= {"meta", "verdict", "criteria", "mandatory", "compliance"} and "unjudged" not in data
 

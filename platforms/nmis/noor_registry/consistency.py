@@ -67,7 +67,7 @@ def check(booklet_text: str, proposal_text: str) -> list[dict]:
         if c in np_ and c not in nb:
             findings.append({"kind": "city", "severity": "high",
                              "text": f"العرض بيذكر «{city}» والكراسة مش بتذكرها؛ غالبًا منسوخة من عرض قديم.",
-                             "where": _snippet(np_, c)})
+                             "where": _snippet(proposal_text, city) or _snippet(np_, c)})
     lb, lp = booklet_text.lower(), proposal_text.lower()
     for city in CITIES_EN:
         pat = re.compile(r"\b" + re.escape(city.lower()) + r"\b")

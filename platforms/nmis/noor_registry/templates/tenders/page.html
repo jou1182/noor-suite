@@ -178,7 +178,7 @@
     <p class="hint">كل معيار راح للقسم اللي بيرد عليه، والوزن بيقولك فين تصرف وقت الكتابة.</p>
     <div class="table-wrap"><table><thead><tr><th scope="col">القسم</th><th scope="col">الوزن</th><th scope="col">المعايير اللي بيغطيها</th></tr></thead>
       <tbody>{% for s in matrix.outline %}<tr><td><span class="ltr">{{ s.no }}.x</span> {{ s.title }}</td><td class="ltr">{{ '%g' % s.weight }}</td>
-        <td>{% if s.items %}{% for i in s.items %}<span class="ltr">{{ i.id }}</span> {{ i.name }} ({{ '%g' % i.weight }}){% if i.guessed %} <span class="muted">· اتحط هنا تقديري، راجعه</span>{% endif %}{% if not loop.last %}<br />{% endif %}{% endfor %}{% else %}<span class="muted">مفيش معيار موزون؛ القسم مطلوب نظاميًا بس.</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+        <td>{% if s['items'] %}{% for i in s['items'] %}<span class="ltr">{{ i.id }}</span> {{ i.name }} ({{ '%g' % i.weight }}){% if i.guessed %} <span class="muted">· اتحط هنا تقديري، راجعه</span>{% endif %}{% if not loop.last %}<br />{% endif %}{% endfor %}{% else %}<span class="muted">مفيش معيار موزون؛ القسم مطلوب نظاميًا بس.</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% endif %}
     {% if matrix.staffing %}
     <h3 class="mt">الكوادر المطلوبة والسير الذاتية</h3>

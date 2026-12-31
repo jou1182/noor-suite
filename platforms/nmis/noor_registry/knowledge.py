@@ -554,7 +554,7 @@ def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: l
             section_of[i["id"]] = f"{sec['no']}.x {sec['title']}"
     matrix = [{"id": r["id"], "type": r["type"], "text": r["text"],
                "section": section_of.get(r.get("criterion"), "0.x خطابات الالتزام والمستندات النظامية"
-                                          if r["type"] == "D" else "3.x منهجية التنفيذ والإنشاء")}
+                                          if r["type"] in ("M", "D") else "3.x منهجية التنفيذ والإنشاء")}
               for r in (regs or {}).get("requirements", [])]
     plans = []
     names = normalize(" ".join(c["name"] for c in (regs or {}).get("criteria", [])))

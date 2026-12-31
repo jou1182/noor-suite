@@ -74,7 +74,7 @@
   {% endif %}
 </section>
 
-<section class="panel" aria-labelledby="std-h">
+<section class="panel" id="codes" aria-labelledby="std-h">
   <div class="panel-head"><h2 id="std-h">المعايير المرجعية حسب القطاع</h2><span class="muted">للتأكد إن العرض بيستشهد بمعايير متسقة</span></div>
   <div class="table-wrap"><table><thead><tr><th scope="col">القطاع</th><th scope="col">المعايير</th></tr></thead>
     <tbody>{% for key, (label, items) in standards.items() %}<tr><td>{{ label }}</td><td class="ltr">{{ items | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>

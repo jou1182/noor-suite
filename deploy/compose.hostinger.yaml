@@ -20,7 +20,7 @@ services:
       - |
         set -eu
         export HOME=/tmp PIP_NO_CACHE_DIR=1
-        REF=7d67a021923baf051992e94a8fe209dbd113f219
+        REF=c12505febd4c5d1e6474792089d3374185699dcb
         APP=/data/app/$$REF
         mkdir -p /data/app
         if [ ! -f $$APP/.ready ]; then

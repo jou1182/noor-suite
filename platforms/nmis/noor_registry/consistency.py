@@ -17,13 +17,18 @@ from .booklet import ARABIC_DIGITS, normalize
 
 MONTH = re.compile(r"\(?\s*(\d{1,3})\s*\)?\s*(شهر|شهرا|شهور|اشهر|أشهر|month|months)", re.I)
 DAY = re.compile(r"\(?\s*(\d{2,4})\s*\)?\s*(يوم|يوما|ايام|أيام|day|days)", re.I)
-DURATION_CONTEXT = re.compile(r"(مد[هة]|تنفيذ|المشروع|العقد|duration|completion|period)", re.I)
+DURATION_CONTEXT = re.compile(r"(مد[هة]|تنفيذ|المشروع|العقد|duration|complet|period|within|programme|program)", re.I)
 
 CITIES = ("الرياض", "جده", "مكه", "المدينه المنوره", "الدمام", "الخبر", "الظهران", "الاحساء", "الجبيل", "القطيف",
           "الطائف", "تبوك", "ابها", "خميس مشيط", "جازان", "نجران", "الباحه", "حائل", "بريده", "عنيزه", "القصيم",
           "سكاكا", "الجوف", "عرعر", "ينبع", "رابغ", "الخرج", "المجمعه", "الزلفي", "حفر الباطن", "القريات", "بيشه",
           "الدوادمي", "شقراء", "وادي الدواسر", "العلا", "نيوم", "القنفذه", "صبيا", "محايل", "بقيق", "رأس تنوره")
 
+CITIES_EN = ("Riyadh", "Jeddah", "Makkah", "Mecca", "Madinah", "Medina", "Dammam", "Khobar", "Dhahran", "Al Ahsa",
+             "Hofuf", "Jubail", "Qatif", "Taif", "Tabuk", "Abha", "Khamis Mushait", "Jazan", "Jizan", "Najran", "Al Baha",
+             "Hail", "Buraydah", "Unaizah", "Qassim", "Sakaka", "Al Jouf", "Arar", "Yanbu", "Rabigh", "Al Kharj",
+             "Majmaah", "Zulfi", "Hafr Al Batin", "Qurayyat", "Bisha", "Dawadmi", "Al Ula", "AlUla", "NEOM", "Dhurma",
+             "Muzahmiyah", "Qunfudhah", "Sabya", "Abqaiq", "Ras Tanura")
 PLACEHOLDER = re.compile(r"(X{3,}|x{3,}|\[[^\]]{0,40}(اسم|name|project|مشروع|تاريخ|date)[^\]]{0,40}\]|\.{5,}|_{5,}|"
                          r"\bTBD\b|\bTBC\b|lorem ipsum|<[^>]{0,30}(اسم|name)[^>]{0,30}>|اسم المشروع هنا)", re.I)
 
@@ -63,6 +68,13 @@ def check(booklet_text: str, proposal_text: str) -> list[dict]:
             findings.append({"kind": "city", "severity": "high",
                              "text": f"العرض بيذكر «{city}» والكراسة مش بتذكرها؛ غالبًا منسوخة من عرض قديم.",
                              "where": _snippet(np_, c)})
+    lb, lp = booklet_text.lower(), proposal_text.lower()
+    for city in CITIES_EN:
+        pat = re.compile(r"\b" + re.escape(city.lower()) + r"\b")
+        if pat.search(lp) and not pat.search(lb):
+            findings.append({"kind": "city", "severity": "high",
+                             "text": f"العرض بيذكر «{city}» والكراسة مش بتذكرها؛ غالبًا منسوخة من عرض قديم.",
+                             "where": _snippet(proposal_text, city)})
     seen = set()
     for m in PLACEHOLDER.finditer(proposal_text):
         token = m.group(0)[:40]

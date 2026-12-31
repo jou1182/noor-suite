@@ -85,3 +85,41 @@ def build(tender_id):
         return message("تعذّر بناء العرض؛ لم يُسجَّل إصدار.", 502)
     flash(f"بُني الإصدار {version} من العرض الفني.")
     return redirect(url_for("tenders.tender_page", tender_id=tender_id))
+
+
+MAX_PROPOSAL = 30 * 1024 * 1024
+
+
+@bp.post("/tenders/<tender_id>/proposal-upload")
+@state_change
+@login_required
+def upload_proposal(tender_id):
+    """A proposal the team wrote in Word joins the versions, so JoUReady reviews it like a built one."""
+    check_tender_id(tender_id)
+    upload = request.files.get("proposal")
+    if upload is None or not upload.filename or not upload.filename.lower().endswith(".docx"):
+        return message("ارفع العرض الفني كملف Word (.docx).", 400)
+    data = upload.stream.read(MAX_PROPOSAL + 1)
+    if len(data) > MAX_PROPOSAL or not data.startswith(b"PK\x03\x04"):
+        return message("الملف لازم يكون Word سليم وأقل من 30 ميجا.", 400)
+    conn = db()
+    config = current_app.config["NOOR_CONFIG"]
+    try:
+        with conn:
+            authorize(conn, user(), tender_id, "request_build")
+            tender = conn.execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+            if tender["status"] != "accepted":
+                raise RegistryError("not_accepted")
+            version = (conn.execute("SELECT max(version) FROM proposal_versions WHERE tender_id = ?",
+                                    (tender_id,)).fetchone()[0] or 0) + 1
+            digest = store(config).put_bytes(data)
+            conn.execute(
+                "INSERT INTO proposal_versions (tender_id, version, sha256, built_at, requested_by,"
+                " activity_codes, rejected_activities, status) VALUES (?, ?, ?, ?, ?, ?, '[]', 'built')",
+                (tender_id, version, digest, utc_now(), user().user_id, json.dumps(["uploaded"])))
+    except AuthzError as exc:
+        return refused(exc)
+    except RegistryError as exc:
+        return conflict(exc)
+    flash(f"اترفع العرض كإصدار {version}، وجاهز للمراجعة وفحص التناسق.", "info")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#build")

@@ -158,7 +158,7 @@
   <section class="panel stage-section" id="build" aria-labelledby="versions-h">
     <div class="panel-head"><h2 id="versions-h">العرض الفني</h2><span class="muted">ATPAS · ملف Word عربي بخط Tajawal</span></div>
     {% if versions %}
-    <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong><span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span></li>{% endfor %}</ul>
+    <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong>{% if '"uploaded"' in v.activity_codes %}<span class="chip">مرفوع من الفريق</span>{% else %}<span class="chip">مبني بـ ATPAS</span>{% endif %}<span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span></li>{% endfor %}</ul>
     {% else %}<p class="muted">لا إصدارات بعد.</p>{% endif %}
     {% if plan %}
     <details open><summary><strong>خطة الأنشطة من سجل الأكواد ({{ plan | length }} نشاط)</strong></summary>
@@ -192,6 +192,11 @@
     <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>
     <p>مشاريع مماثلة: {{ assets.projects | length }} · سير ذاتية في التخصص: {{ assets.cvs | length }}</p>
     {% if can_build %}
+    <form class="inline-form" method="post" enctype="multipart/form-data" action="{{ url_for('build.upload_proposal', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="prop-upload">أو ارفع عرض فني جاهز كتبه الفريق (.docx)</label><input id="prop-upload" type="file" name="proposal" accept=".docx" required /><p class="hint">بيدخل كإصدار جديد، وJoUReady بيراجعه زي أي إصدار.</p></div>
+      <button type="submit" class="secondary">ارفع العرض</button>
+    </form>
     <form method="post" action="{{ url_for('build.build', tender_id=tender.tender_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="field-row mt">

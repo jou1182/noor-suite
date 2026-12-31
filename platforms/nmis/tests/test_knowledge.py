@@ -214,3 +214,29 @@ def test_sbc_parts_named_by_the_booklet_and_suggested_by_type():
     rows = dict(standards_for("buildings"))
     assert any("SBC 801" in x for x in rows["كود البناء السعودي"])
     assert "كود الطرق السعودي SHC" in dict(standards_for("roads"))["الطرق"]
+
+
+def test_team_proposal_upload_becomes_a_version(nmis_app, client_for):
+    import io
+
+    from app_fixtures import candidate, give_creation_grant, query, write_exchange
+    give_creation_grant(nmis_app, "pm")
+    write_exchange(nmis_app, "cand.json", candidate())
+    pm = client_for("pm")
+    tid = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
+    assert post(pm, f"/tenders/{tid}/accept", decision="approved").status_code == 302
+    bad = post(pm, f"/tenders/{tid}/proposal-upload", proposal=(io.BytesIO(b"not a docx"), "p.docx"))
+    assert bad.status_code == 400
+    ok = post(pm, f"/tenders/{tid}/proposal-upload", proposal=(io.BytesIO(b"PK\x03\x04synthetic"), "p.docx"))
+    assert ok.status_code == 302
+    rows = query(nmis_app, "SELECT version, activity_codes FROM proposal_versions WHERE tender_id = ?", (tid,))
+    assert [tuple(r) for r in rows] == [(1, '["uploaded"]')]
+    assert "مرفوع من الفريق" in pm.get(f"/tenders/{tid}").get_data(as_text=True)
+
+
+def test_consistency_reads_english_tenders_too():
+    from noor_registry.consistency import check
+    booklet = "The Works shall be completed within 24 months. Site: Dhurma, Riyadh Region."
+    proposal = "Project duration: 18 months.\nOur team mobilises from Dammam yard to Dhurma."
+    kinds = sorted(f["kind"] for f in check(booklet, proposal))
+    assert kinds == ["city", "duration"]

@@ -24,6 +24,13 @@ DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]")
 MANDATORY = re.compile(r"(يجب|يلتزم|تلتزم|يشترط|يُشترط|يتعين|إلزامي|الزامي|لا يقبل|لا يُقبل|على المقاول|"
                        r"\bshall\b|\bmust\b|\bmandatory\b|\brequired\b)", re.I)
 EXCLUSION = re.compile(r"(يستبعد|يُستبعد|استبعاد|شرط أساسي|شرط اساسي|لن ينظر|disqualif|rejected)", re.I)
+# Out of the technical evaluation (the owner's decisions D-04 and D-46): bid and final bank guarantees,
+# the priced BOQ, the financial envelope and everything on local content are reminders only. They never
+# enter the technical score, the gates or the verdict. Technical warranties (DLP, equipment) stay technical.
+REMINDER = re.compile(r"(ضمان\s*(?:ابتدائي|إبتدائي|نهائي|بنكي)|الضمان\s*(?:الابتدائي|النهائي|البنكي)|خطاب\s*ضمان|"
+                      r"bid\s*bond|performance\s*bond|bank\s*guarantee|المحتوى\s*المحلي|local\s*content|"
+                      r"جدول\s*الكميات\s*المسعر|الكميات\s*المسعره|العرض\s*المالي|المظروف\s*المالي|"
+                      r"financial\s*(?:proposal|envelope))", re.I)
 DOCUMENT = re.compile(r"(تقديم|يقدم|يُقدم|إرفاق|ارفاق|يرفق|شهادة|نموذج|خطاب|submit|attach|certificate)", re.I)
 CRIT_HEAD = re.compile(r"(المعيار|معايير|البند|criteria|criterion)", re.I)
 WEIGHT_HEAD = re.compile(r"(الوزن|الدرج|النسب|weight|score|points|%)", re.I)
@@ -290,7 +297,7 @@ def registers(path: Path) -> dict:
     if Path(path).suffix.lower() == ".pdf":
         return _registers_pdf(Path(path))
     blocks = read_docx(path)
-    criteria, gates, boq, reqs, notes = [], [], [], [], []
+    criteria, gates, boq, reqs, notes, reminders = [], [], [], [], [], []
     full_text = []
     for b in blocks:
         if b["kind"] == "p":
@@ -320,7 +327,9 @@ def registers(path: Path) -> dict:
                 name = r[c_col].strip()
                 weight = _num(r[w_col]) if w_col is not None and w_col < len(r) else None
                 item = {"name": name, "loc": f"{b['loc']} صف {n}", "words": sorted(_words(name))}
-                if weight is None or weight == 0 or EXCLUSION.search(name):
+                if REMINDER.search(name) or REMINDER.search(normalize(name)):
+                    reminders.append({"id": f"R-{len(reminders) + 1:02d}", **item})
+                elif weight is None or weight == 0 or EXCLUSION.search(name):
                     gates.append({"id": f"G-{len(gates) + 1:02d}", **item})
                 else:
                     criteria.append({"id": f"E-{len(criteria) + 1:02d}", "weight": weight, **item})
@@ -329,6 +338,10 @@ def registers(path: Path) -> dict:
             continue
         for sentence in re.split(r"(?<=[.!؟?؛])\s+", b["text"]):
             if not MANDATORY.search(sentence):
+                continue
+            if REMINDER.search(sentence):
+                reminders.append({"id": f"R-{len(reminders) + 1:02d}", "name": sentence.strip()[:300],
+                                  "loc": b["loc"], "words": []})
                 continue
             kind = "M" if EXCLUSION.search(sentence) else "D" if DOCUMENT.search(sentence) else "S"
             words = _words(sentence)
@@ -351,6 +364,7 @@ def registers(path: Path) -> dict:
     counts = {t: sum(1 for r in reqs if r["type"] == t) for t in ("M", "S", "D")}
     return {
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": boq, "notes": notes,
+        "reminders": reminders,
         "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None,
         "split": f"{split.group(1)}/{split.group(2)}" if split else None, "weight_map": weight_map,
         "count_line": (f"إجمالي السجل: {len(reqs)} متطلب (M: {counts['M']} / S: {counts['S']} / D: {counts['D']})"
@@ -370,15 +384,21 @@ def _registers_pdf(path: Path) -> dict:
     lines, scan = read_pdf_pages(path)
     text = "\n".join(lines).translate(ARABIC_DIGITS)
     criteria, notes = pdf_criteria(lines)
-    gates = []
+    gates, reminders = [], []
     lc = LOCAL_CONTENT.search(text)
     if lc:
-        gates.append({"id": "G-01", "name": f"نسبة المحتوى المحلي المستهدفة لا تقل عن {lc.group(1)}% (يستبعد من لا يقدمها)",
-                      "loc": "ملاحظات معايير التقييم", "words": []})
+        reminders.append({"id": "R-01", "name": f"نسبة المحتوى المحلي المستهدفة {lc.group(1)}%، والكراسة بتستبعد من"
+                          " لا يقدمها. ده بيتجهّز مع العرض المالي ومش جزء من الدرجة الفنية.",
+                          "loc": "ملاحظات معايير التقييم", "words": []})
     reqs = []
     for sentence in re.split(r"(?<=[.!؟?؛])\s+|•", text):
         sentence = sentence.strip()
         if len(sentence) > 15 and MANDATORY.search(sentence):
+            if REMINDER.search(sentence):
+                if not (lc and LOCAL_CONTENT.search(sentence)):
+                    reminders.append({"id": f"R-{len(reminders) + 1:02d}", "name": sentence[:300], "loc": "PDF",
+                                      "words": []})
+                continue
             kind = "M" if EXCLUSION.search(sentence) else "D" if DOCUMENT.search(sentence) else "S"
             reqs.append({"id": f"REQ-{len(reqs) + 1:03d}", "type": kind, "text": sentence[:400],
                          "loc": "PDF", "criterion": "—"})
@@ -401,6 +421,7 @@ def _registers_pdf(path: Path) -> dict:
     counts = {t: sum(1 for r in reqs if r["type"] == t) for t in ("M", "S", "D")}
     return {
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": [], "notes": notes,
+        "reminders": reminders,
         "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None,
         "split": f"وزن السعر {fin.group(1)}% في التقييم المالي" if fin else None,
         "weight_map": ("تتركز " + f"{sum(c['weight'] for c in top):g}% في: "

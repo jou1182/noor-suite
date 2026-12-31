@@ -151,6 +151,11 @@ def _matrix(tender_id):
     return out
 
 
+def _consistency(tender_id):
+    from .views_knowledge import saved_consistency
+    return saved_consistency(tender_id)
+
+
 def _intelligence(row, analysis):
     """Go/no-go, company assets, activity plan, standards, lessons, questions, AI notes, outcome."""
     import os
@@ -183,9 +188,11 @@ def _intelligence(row, analysis):
         "plan": plan, "plan_codes": knowledge.plan_categories(plan, licensed),
         "standards": knowledge.standards_for(row["project_type"]), "standards_source": knowledge.STANDARDS_SOURCE,
         "lessons": knowledge.lessons_by_criterion(db()),
-        "questions": knowledge.clarification_questions(db(), row["tender_id"], analysis),
+        "questions": knowledge.clarification_questions(db(), row["tender_id"], analysis,
+                                                       (_matrix(row["tender_id"]) or {}).get("regs")),
         "ai": ai_provider.public_view(ai_provider.load(config.data_dir)),
         "matrix": _matrix(row["tender_id"]),
+        "consistency": _consistency(row["tender_id"]),
         "crew": agents, "outcome_labels": {"won": "كسبناها", "lost": "خسرناها", "withdrawn": "انسحبنا",
                                           "cancelled": "اتلغت"},
         "verdict_ar": {"match": "مطابق", "mismatch": "غير مطابق", "unverifiable": "يحتاج تحقق"},

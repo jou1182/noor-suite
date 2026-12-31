@@ -94,7 +94,7 @@
     {% endif %}
     <h3 class="mt">أسئلة استيضاح مقترحة للجهة</h3>
     {% if questions %}<ol>{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ol>
-    <p class="hint">ابعتها قبل آخر موعد للاستفسارات على اعتماد. مسودة، وانت اللي بتقرر.</p>
+    <p class="hint">ابعتها قبل آخر موعد للاستفسارات على اعتماد. مسودة، وانت اللي بتقرر. <a href="{{ url_for('knowledge.rfi_csv', tender_id=tender.tender_id) }}">نزّلها ملف Excel (CSV)</a></p>
     {% else %}<p class="muted">مفيش أسئلة لسه. بتظهر بعد التحليل والمراجعة.</p>{% endif %}
   </section>
 
@@ -227,6 +227,10 @@
     {% if sh.recover_first %}<p><strong>أرخص درجات تسترجعها:</strong> {% for c in sh.recover_first %}{{ c.name[:50] }} ({{ c.at_risk }}){% if not loop.last %}، {% endif %}{% endfor %}</p>{% endif %}
     <form method="post" action="{{ url_for('knowledge.save_marks', tender_id=tender.tender_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if r.reminders %}<h3 class="mt">تذكيرات خارج التقييم الفني</h3>
+      <p class="hint">الضمانات البنكية والعرض المالي والمحتوى المحلي بتتجهّز وبتتراجع، لكنها مش بتدخل الدرجة الفنية ولا شروط العبور ولا الحكم.</p>
+      <ul class="gap-list">{% for m in r.reminders %}<li><span class="ltr">{{ m.id }}</span> {{ m.name }} <span class="muted">{{ m.loc }}</span></li>{% endfor %}</ul>
+      {% endif %}
       {% if sh.gates %}<h3 class="mt">شروط العبور</h3>
       <div class="criteria">{% for g in sh.gates %}
         <div class="criterion gate"><p><span class="ltr">{{ g.id }}</span> · {{ g.name }}</p>
@@ -272,6 +276,19 @@
         {% else %}<input id="rfp-name" name="rfp_name" dir="ltr" />{% endif %}</div>
       <button type="submit">راجع آخر إصدار</button>
     </form>
+    <form class="inline-form" method="post" action="{{ url_for('knowledge.run_consistency', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if rfp_files %}<input type="hidden" name="rfp_name" value="{{ analysis.rfp_name if analysis and analysis.rfp_name in rfp_files else rfp_files[0] }}" />{% endif %}
+      <button type="submit" class="secondary">افحص التناسق بين العرض والكراسة</button>
+      <span class="hint">المدد، المدن المنسوخة، وبقايا القوالب. بالكود، من غير تكلفة.</span>
+    </form>
+    {% endif %}
+    {% if consistency %}
+    <h3 class="mt">فحص التناسق على الإصدار {{ consistency.version }}</h3>
+    {% if consistency.findings %}{% for f in consistency.findings %}
+    <div class="finding-card v-{{ 'mismatch' if f.severity == 'high' else 'unverifiable' }}"><div class="gap-head"><strong>{{ {'duration': 'تعارض المدة', 'city': 'مدينة منسوخة', 'placeholder': 'بقايا قالب'}[f.kind] }}</strong></div>
+      <p>{{ f.text }}</p>{% if f.where %}<p class="muted">{{ f.where }}</p>{% endif %}</div>
+    {% endfor %}{% else %}<p class="muted">مفيش تعارض في المدد ولا مدن غريبة ولا بقايا قوالب.</p>{% endif %}
     {% endif %}
 
     {% if review_findings %}

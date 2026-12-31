@@ -299,9 +299,18 @@ QUESTION_TEMPLATES = {
 }
 
 
-def clarification_questions(registry_conn, tender_id: str, analysis: dict | None) -> list[str]:
+def clarification_questions(registry_conn, tender_id: str, analysis: dict | None,
+                            regs: dict | None = None) -> list[str]:
     """Draft questions to send to the issuing entity before the inquiry deadline."""
     qs: list[str] = []
+    if regs:
+        total = regs.get("weight_total") or 0
+        if regs.get("criteria") and abs(total - 100) > 0.01:
+            qs.append(f"مجموع أوزان معايير التقييم الفني في الكراسة {total:g} وليس 100؛ نرجو توضيح الأوزان المعتمدة.")
+        if not regs.get("criteria"):
+            qs.append("نرجو تزويدنا بجدول معايير التقييم الفني وأوزانها، لعدم وروده بشكل واضح في الكراسة.")
+        if regs.get("passing_mark") is None:
+            qs.append("نرجو تأكيد الحد الأدنى للدرجة الفنية المطلوبة للتأهل للتقييم المالي.")
     if analysis is not None:
         result = analysis.get("result", {})
         if not result.get("sbc_refs"):

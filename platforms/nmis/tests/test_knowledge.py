@@ -118,3 +118,24 @@ def test_ai_cost_gate_stops_before_spending():
         ai_provider.summarize_requirements(cloud, "نص " * 3000)
     local = dict(cloud, mode="local", base_url="http://127.0.0.1:11434/v1")
     assert ai_provider.estimate(local, "نص " * 3000)["usd"] == 0
+
+
+def test_consistency_finds_duration_city_and_placeholder():
+    from noor_registry.consistency import check
+    booklet = "مدة تنفيذ المشروع (30) شهراً في المدينة المنورة."
+    proposal = "خطة التنفيذ: مدة المشروع 20 شهرا.\nالموقع: الدمام.\nمدير المشروع: XXXX"
+    kinds = {f["kind"] for f in check(booklet, proposal)}
+    assert kinds == {"duration", "city", "placeholder"}
+    assert check(booklet, "مدة تنفيذ المشروع 30 شهرا في المدينة المنورة") == []
+
+
+def test_rfi_csv_is_excel_safe(nmis_app, client_for):
+    from noor_registry.views_knowledge import _csv_cell
+    assert _csv_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)" and _csv_cell("سؤال") == "سؤال"
+    from app_fixtures import candidate, give_creation_grant, write_exchange
+    give_creation_grant(nmis_app, "pm")
+    write_exchange(nmis_app, "cand.json", candidate())
+    pm = client_for("pm")
+    tid = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
+    resp = pm.get(f"/tenders/{tid}/rfi.csv")
+    assert resp.status_code == 200 and resp.data.startswith("\ufeff".encode())

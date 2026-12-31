@@ -332,3 +332,80 @@ def ai_summary(tender_id):
     flash(f"اتعمل ملخص المتطلبات ({run['tokens_in'] + run['tokens_out']:,} رمز، {run['usd']:.3f}$)."
           " راجعه قبل ما تعتمد عليه.", "info")
     return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#analysis")
+
+
+def saved_consistency(tender_id: str) -> dict | None:
+    import json
+    path = Path(_config().data_dir) / "consistency" / f"{tender_id}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+@bp.post("/tenders/<tender_id>/consistency")
+@state_change
+@login_required
+def run_consistency(tender_id):
+    """Booklet against the latest proposal version: durations, copied cities, template leftovers."""
+    import json
+
+    from . import consistency
+    from .thread_tools import docx_text, store
+    check_tender_id(tender_id)
+    me = user()
+    config = _config()
+    try:
+        authorize(db(), me, tender_id, "run_review")
+    except AuthzError as exc:
+        return refused(exc)
+    version = db().execute("SELECT * FROM proposal_versions WHERE tender_id = ? ORDER BY version DESC LIMIT 1",
+                           (tender_id,)).fetchone()
+    if version is None:
+        return message("مفيش إصدار للعرض لسه. ابني العرض الأول.", 409)
+    try:
+        rfp = resolve_rfp(Path(config.exchange_dir).resolve(), request.form.get("rfp_name", ""))
+    except Exception:  # noqa: BLE001 - the resolver raises several kinds; all mean "not usable"
+        return message("اختار ملف كراسة موجود.", 409)
+    proposal = docx_text(store(config).read_bytes(version["sha256"])) or ""
+    findings = consistency.check(_docx_text(rfp), proposal)
+    out = Path(config.data_dir) / "consistency"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{tender_id}.json").write_text(json.dumps(
+        {"version": version["version"], "rfp": rfp.name, "findings": findings, "at": utc_now(), "by": me.user_id},
+        ensure_ascii=False), encoding="utf-8")
+    flash(f"فحص التناسق خلص: {len(findings)} ملاحظة." if findings else "فحص التناسق خلص ومفيش تعارض.", "info")
+    return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#review")
+
+
+def _csv_cell(value) -> str:
+    """Spreadsheet-safe text: a cell that starts like a formula is kept as text."""
+    text = str(value if value is not None else "")
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@bp.get("/tenders/<tender_id>/rfi.csv")
+@login_required
+def rfi_csv(tender_id):
+    """The clarification questions as a CSV that opens in Excel with Arabic intact (UTF-8 BOM)."""
+    import csv
+    import io
+
+    from flask import Response
+
+    from .views_tenders import _latest_analysis, _matrix
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    row = db().execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+    if row is None:
+        abort(404)
+    questions = knowledge.clarification_questions(db(), tender_id, _latest_analysis(tender_id),
+                                                  (_matrix(tender_id) or {}).get("regs"))
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["م", "المنافسة", "السؤال", "الحالة"])
+    for n, q in enumerate(questions, start=1):
+        writer.writerow([n, _csv_cell(row["title"]), _csv_cell(q), "مسودة"])
+    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=RFI_{tender_id}.csv"})
+

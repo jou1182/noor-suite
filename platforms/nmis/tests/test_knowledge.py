@@ -174,3 +174,35 @@ def test_fix_pack_page_and_board(nmis_app, client_for):
     pm = client_for("pm")
     tid = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
     assert "لوحة الإغلاق" in pm.get(f"/tenders/{tid}/fix-pack").get_data(as_text=True)
+
+
+def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
+    import json
+
+    from app_fixtures import candidate, give_creation_grant, write_exchange
+    from make_docs import write
+
+    from noor_registry import booklet, report
+    write(tmp_path)
+    regs = booklet.registers(tmp_path / "rfp.docx")
+    marks = {regs["gates"][0]["id"]: {"status": "FC"}, "E-01": {"score": 80, "status": "FC"}}
+    sheet = booklet.score_sheet(regs["criteria"], regs["gates"], marks)
+    pack = {"board": [], "alternatives": []}
+    rep = report.build({"title": "ت", "issuing_entity": "ج", "etimad_ref": None, "tender_id": "NT-2026-0001",
+                        "project_type": "water_network"}, regs, marks, sheet, None, pack, [])
+    assert {c["kind"] for c in rep["criteria"]} == {"gate", "weighted"}
+    assert all(q["id"] not in {c["id"] for c in rep["compliance"]} for q in rep["mandatory"])
+    assert rep["unjudged"] and "اتحوّل" in rep["verdict"]["summary"]
+    assert rep["verdict"]["status"] in report.VERDICTS
+    give_creation_grant(nmis_app, "pm")
+    write_exchange(nmis_app, "cand.json", candidate())
+    pm = client_for("pm")
+    tid = post(pm, "/import", filename="cand.json").location.rstrip("/").rsplit("/", 1)[-1]
+    assert pm.get(f"/tenders/{tid}/report").status_code == 409
+    folder = Path(nmis_app.config.data_dir) / "registers"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{tid}.json").write_text(json.dumps(regs, ensure_ascii=False), encoding="utf-8")
+    page = pm.get(f"/tenders/{tid}/report").get_data(as_text=True)
+    assert "الملخص التنفيذي" in page
+    data = json.loads(pm.get(f"/tenders/{tid}/report.json").get_data(as_text=True))
+    assert set(data) >= {"meta", "verdict", "criteria", "mandatory", "compliance"} and "unjudged" not in data

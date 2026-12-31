@@ -144,6 +144,7 @@ def _matrix(tender_id):
             marks = {r["item_id"]: dict(r) for r in kb.execute(
                 "SELECT * FROM marks WHERE tender_id = ?", (tender_id,))}
         out["sheet"] = booklet.score_sheet(regs["criteria"], regs["gates"], marks)
+        out["marks"] = marks
         out["outline"] = knowledge.proposal_outline(regs["criteria"])
         with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
             cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]

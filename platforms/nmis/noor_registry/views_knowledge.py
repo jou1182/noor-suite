@@ -288,7 +288,8 @@ def save_marks(tender_id):
     regs = saved_registers(tender_id)
     if regs is None:
         return message("ابنِ السجلات الأول.", 409)
-    ids = [c["id"] for c in regs["criteria"]] + [g["id"] for g in regs["gates"]]
+    ids = ([c["id"] for c in regs["criteria"]] + [g["id"] for g in regs["gates"]]
+           + [q["id"] for q in regs.get("requirements", [])[:120]])
     rows = []
     for item_id in ids:
         raw = (request.form.get(f"score-{item_id}") or "").strip()
@@ -451,3 +452,65 @@ def fix_pack(tender_id):
     pack = knowledge.fix_pack(m.get("sheet"), m.get("regs"), m.get("staffing", []), cvs,
                               saved_consistency(tender_id), assets, findings, m.get("outline"))
     return render_template("knowledge/fixpack.html", tender=row, pack=pack, utc_now=utc_now())
+
+
+def _report_inputs(tender_id: str):
+    from . import report
+    from .views_tenders import _matrix
+    row = db().execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+    if row is None:
+        abort(404)
+    m = _matrix(tender_id) or {}
+    if not m.get("regs"):
+        return row, None
+    with knowledge.open_kb(_config().data_dir) as kb:
+        cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
+        assets = knowledge.asset_check(kb, row["closing_at"], row["project_type"])
+    findings = [dict(r) for r in db().execute(
+        "SELECT f.* FROM findings f JOIN review_reports r ON r.report_id = f.report_id WHERE r.tender_id = ?"
+        " AND r.proposal_version = (SELECT MAX(proposal_version) FROM review_reports WHERE tender_id = ?)",
+        (tender_id, tender_id))]
+    cons = saved_consistency(tender_id)
+    pack = knowledge.fix_pack(m.get("sheet"), m["regs"], m.get("staffing", []), cvs, cons, assets, findings,
+                              m.get("outline"))
+    return row, report.build(dict(row), m["regs"], m.get("marks", {}), m.get("sheet", {}), cons, pack, findings)
+
+
+@bp.get("/tenders/<tender_id>/report")
+@login_required
+def final_report(tender_id):
+    """The final review report in the review constitution's structure, from the earlier stages."""
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    row, rep = _report_inputs(tender_id)
+    if rep is None:
+        return message("ابنِ سجلات الكراسة الأول من مرحلة التحليل.", 409)
+    return render_template("knowledge/report.html", tender=row, rep=rep, status_ar=_status_ar())
+
+
+@bp.get("/tenders/<tender_id>/report.json")
+@login_required
+def final_report_json(tender_id):
+    """The same report as JSON in the constitution's section 8 schema, for the JoUReady report template."""
+    import json
+
+    from flask import Response
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    _row, rep = _report_inputs(tender_id)
+    if rep is None:
+        return message("ابنِ سجلات الكراسة الأول من مرحلة التحليل.", 409)
+    rep.pop("unjudged", None)
+    return Response(json.dumps(rep, ensure_ascii=False, indent=2), mimetype="application/json; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=JoUReady_{tender_id}.json"})
+
+
+def _status_ar():
+    from . import booklet
+    return booklet.STATUS

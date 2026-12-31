@@ -250,13 +250,14 @@
           <p class="hint">معرّض للخطر: {{ c.at_risk }}</p>
         </div>
       {% endfor %}</div>
+      {% if r.requirements %}
+      <details class="mt"><summary><strong>سجل المتطلبات ({{ r.requirements | length }})</strong> <span class="hint">احكم على كل بند؛ اللي يفضل «لسه» بيتحسب غير موجود (MS) في التقرير النهائي.</span></summary>
+        <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">النوع</th><th scope="col">المتطلب</th><th scope="col">الموضع</th><th scope="col">المعيار</th><th scope="col">الحكم</th></tr></thead>
+          <tbody>{% for q in r.requirements[:120] %}{% set qm = (matrix.marks or {}).get(q.id) or {} %}<tr><td class="ltr">{{ q.id }}</td><td>{{ q.type }}</td><td>{{ q.text }}</td><td>{{ q.loc }}</td><td class="ltr">{{ q.criterion }}</td>
+            <td><label for="st-{{ q.id }}" class="visually-hidden">حكم {{ q.id }}</label><select id="st-{{ q.id }}" name="status-{{ q.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if qm.status == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table></div>
+      </details>{% endif %}
       {% if can_review %}<button type="submit" class="mt">احفظ الدرجات</button>{% endif %}
     </form>
-    {% if r.requirements %}
-    <details class="mt"><summary><strong>سجل المتطلبات ({{ r.requirements | length }})</strong></summary>
-      <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">النوع</th><th scope="col">المتطلب</th><th scope="col">الموضع</th><th scope="col">المعيار</th></tr></thead>
-        <tbody>{% for q in r.requirements[:80] %}<tr><td class="ltr">{{ q.id }}</td><td>{{ q.type }}</td><td>{{ q.text }}</td><td>{{ q.loc }}</td><td class="ltr">{{ q.criterion }}</td></tr>{% endfor %}</tbody></table></div>
-    </details>{% endif %}
     {% if r.boq %}
     <details><summary><strong>سجل بنود جدول الكميات ({{ r.boq | length }})</strong></summary>
       <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">البند</th><th scope="col">الوصف</th><th scope="col">الوحدة</th><th scope="col">الكمية</th></tr></thead>
@@ -285,6 +286,7 @@
       <span class="hint">المدد، المدن المنسوخة، وبقايا القوالب. بالكود، من غير تكلفة.</span>
     </form>
     {% endif %}
+    <p><a href="{{ url_for('knowledge.final_report', tender_id=tender.tender_id) }}">افتح التقرير النهائي بهيكل دستور JoUReady</a> <span class="hint">الحكم العام، والدرجة الموزونة، وتنبيهات الاستبعاد، وكل سجل بحكمه.</span></p>
     <p><a href="{{ url_for('knowledge.fix_pack', tender_id=tender.tender_id) }}">افتح حزمة الإغلاق قبل التقديم</a> <span class="hint">كل المفتوح في مكان واحد، وبدائل السير، ومصفوفة الامتثال.</span></p>
     {% if consistency %}
     <h3 class="mt">فحص التناسق على الإصدار {{ consistency.version }}</h3>

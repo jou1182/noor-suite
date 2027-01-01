@@ -298,9 +298,13 @@ def test_clarification_asks_for_a_missing_period_once():
     conn.row_factory = sqlite3.Row
     conn.executescript("CREATE TABLE review_reports (report_id TEXT, tender_id TEXT);"
                        "CREATE TABLE findings (report_id TEXT, criterion_id TEXT, result TEXT, message TEXT);")
+    # A gap in our own proposal is for the team, never a question to the client.
+    conn.execute("INSERT INTO review_reports VALUES ('RR-1', 'NT-1')")
+    conn.execute("INSERT INTO findings VALUES ('RR-1', 'STD-01', 'mismatch', 'الكراسة بتذكر AWWA C600 والعرض ما ذكرهاش.')")
     regs = {"criteria": [{"id": "E-01", "weight": 100}], "weight_total": 100, "passing_mark": 70, "period": None}
     qs = clarification_questions(conn, "NT-1", {"result": {"sbc_refs": ["301"], "dates": []}}, regs)
     assert sum("مدة" in q for q in qs) == 1 and any("مدة تنفيذ المشروع المعتمدة" in q for q in qs)
+    assert not any("AWWA" in q or "STD-01" in q for q in qs)
     qs = clarification_questions(conn, "NT-1", {"result": {"sbc_refs": ["301"], "dates": []}},
                                  {**regs, "period": "12 شهرًا"})
     assert not any("مدة" in q for q in qs)

@@ -377,15 +377,13 @@ def go_no_go(registry_conn, kb, tender) -> dict:
             "at": datetime.now().strftime("%Y-%m-%d")}
 
 
-QUESTION_TEMPLATES = {
-    "mismatch": "نرجو توضيح المطلوب في «{c}»، لأن ما ورد في الكراسة بخصوصه غير متسق: {m}",
-    "unverifiable": "نرجو تأكيد متطلب «{c}» أو إرفاق المرجع الخاص به، لعدم وضوحه في الكراسة: {m}",
-}
-
-
 def clarification_questions(registry_conn, tender_id: str, analysis: dict | None,
                             regs: dict | None = None) -> list[str]:
-    """Draft questions to send to the issuing entity before the inquiry deadline."""
+    """Draft questions to send to the issuing entity before the inquiry deadline.
+
+    Only what the booklet itself leaves unclear. A JoUReady gap is in our own proposal, so it goes to
+    the closing pack and the team, never to the client.
+    """
     qs: list[str] = []
     if regs:
         total = regs.get("weight_total") or 0
@@ -403,12 +401,6 @@ def clarification_questions(registry_conn, tender_id: str, analysis: dict | None
             qs.append("نرجو تحديد إصدارات كود البناء السعودي والمواصفات المعتمدة لهذا المشروع، لعدم ذكرها في الكراسة.")
         if not result.get("dates") and not (regs and "period" in regs):
             qs.append("نرجو تأكيد مدة التنفيذ وتاريخ بدء الأعمال المتوقع، لعدم ورودهما في الكراسة.")
-    rows = registry_conn.execute(
-        "SELECT f.criterion_id, f.result, f.message FROM findings f JOIN review_reports r"
-        " ON r.report_id = f.report_id WHERE r.tender_id = ? AND f.result != 'match'"
-        " ORDER BY f.criterion_id", (tender_id,)).fetchall()
-    for r in rows:
-        qs.append(QUESTION_TEMPLATES[r["result"]].format(c=r["criterion_id"], m=r["message"][:160]))
     return qs[:12]
 
 

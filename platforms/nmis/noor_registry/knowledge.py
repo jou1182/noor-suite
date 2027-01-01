@@ -475,6 +475,7 @@ def proposal_context(regs: dict | None, project_type: str | None, codes: list[st
             "matrix": compliance_matrix(regs, outline),
             "pass_mark": (regs or {}).get("passing_mark"),
             "weight_total": (regs or {}).get("weight_total"),
+            "period": (regs or {}).get("period"),
             # Section 6 (team and experience) from the company vault: who fills each booklet role, and
             # the similar, completed and ongoing projects for this project type.
             "team": [{"role": t["role"], "years": t.get("years"), "cv": (t.get("cvs") or [None])[0],

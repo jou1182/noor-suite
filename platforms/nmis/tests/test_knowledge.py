@@ -281,3 +281,10 @@ def test_empty_vault_offers_marked_sample_assets_once(nmis_app, client_for):
     assert "شهادة الزكاة والدخل (عينة)" in page and "تجريبي" in page and "منتهي" in page
     assert "حط مستندات عينة" not in page
     assert post(pm, "/library/sample").status_code == 409
+
+
+def test_booklet_period_skips_warranty_and_reads_arabic_digits():
+    from noor_registry.booklet import period_of
+    assert period_of("الضمان 24 شهرا بعد الاستلام. مدة تنفيذ المشروع (١٢) شهرًا من تاريخ الاستلام.") == "12 شهرًا"
+    assert period_of("مدة العقد 365 يوما") == "365 يوما"
+    assert period_of("الضمان سنتان") is None

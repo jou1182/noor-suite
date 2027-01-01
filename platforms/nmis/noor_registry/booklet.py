@@ -38,6 +38,15 @@ UNIT_HEAD = re.compile(r"(الوحد|وحده|unit)", re.I)
 QTY_HEAD = re.compile(r"(الكمي|كميه|qty|quantity)", re.I)
 PASS_MARK = re.compile(r"الحد الأدنى للنجاح(?: الفني)?\D{0,12}(\d{2,3})")
 SPLIT = re.compile(r"(\d{2})\s*/\s*(\d{2})")
+# The execution period: only a sentence that names it, so a warranty or maintenance period is skipped.
+PERIOD = re.compile(r"(?:مد[ةه]\s+(?:ال)?(?:تنفيذ|مشروع|عقد|إنجاز|انجاز)[^\n|.]{0,40}?|فتر[ةه]\s+(?:ال)?تنفيذ[^\n|.]{0,40}?)"
+                    r"\(?\s*(\d{1,4})\s*\)?\s*(شهر(?:اً|ًا|ا|ً)?|أشهر|اشهر|شهور|يوم(?:اً|ًا|ا|ً)?|أيام|ايام)")
+
+
+def period_of(text: str) -> str | None:
+    """The booklet's stated execution period in its own words ("12 شهرًا"), or None."""
+    m = PERIOD.search(text.translate(ARABIC_DIGITS))
+    return f"{m.group(1)} {m.group(2)}" if m else None
 STOP = set("في من على إلى الى و أو او عن مع ال هذا هذه التي الذي كل أي اي بما لكل".split())
 
 
@@ -365,7 +374,7 @@ def registers(path: Path) -> dict:
     return {
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": boq, "notes": notes,
         "reminders": reminders, "codes": codes_named(text),
-        "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None,
+        "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None, "period": period_of(text),
         "split": f"{split.group(1)}/{split.group(2)}" if split else None, "weight_map": weight_map,
         "count_line": (f"إجمالي السجل: {len(reqs)} متطلب (M: {counts['M']} / S: {counts['S']} / D: {counts['D']})"
                        f" — {len(boq)} بند BOQ — {len(criteria)} معيار مرجّح + {len(gates)} شرط عبور"),
@@ -422,7 +431,7 @@ def _registers_pdf(path: Path) -> dict:
     return {
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": [], "notes": notes,
         "reminders": reminders, "codes": codes_named(text),
-        "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None,
+        "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None, "period": period_of(text),
         "split": f"وزن السعر {fin.group(1)}% في التقييم المالي" if fin else None,
         "weight_map": ("تتركز " + f"{sum(c['weight'] for c in top):g}% في: "
                        + " و".join(f"{c['name'][:60]} ({c['weight']:g}%)" for c in top) + ".") if top else "",

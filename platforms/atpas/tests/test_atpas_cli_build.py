@@ -71,7 +71,7 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path, mo
                          {"id": "E-03", "name": "الهيكل التنظيمي والكوادر", "weight": 30}],
             "requirements": [{"id": "REQ-001", "type": "D", "text": "صورة السجل التجاري", "criterion": "—"},
                              {"id": "REQ-002", "type": "S", "text": "الاختبار الهيدروستاتيكي", "criterion": "E-01"}],
-            "codes": ["301", "701"], "passing_mark": 70, "weight_total": 100}
+            "codes": ["301", "701"], "passing_mark": 70, "weight_total": 100, "period": "12 شهرًا"}
     context = proposal_context(regs, "water_network", ["001", "002", "003"], library,
                                [{"role": "مدير المشروع", "years": 10, "cvs": ["م. أحمد - مدير مشروع (16 سنة)"],
                                  "status": "OK"}],
@@ -92,6 +92,7 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path, mo
     assert "الكوادر الرئيسية متحددة لـ 1 وظيفة" in text
     assert "هيكل خطة الجودة" in text and "خطة الفحص والاختبار (ITP)" in text
     assert "تسلسل مراحل التنفيذ" in text and "بيبدأ بعد" in cells
+    assert "مدة التنفيذ حسب الكراسة: 12 شهرًا" in text
     assert "الكوادر الرئيسية المقترحة" in text and "م. أحمد - مدير مشروع (16 سنة)" in cells
     assert "شبكة مياه حي ألف" in cells and "مشروع مماثل" in cells
     assert result["record"]["activity_codes"] == ["001", "002", "003"]

@@ -143,7 +143,7 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
         plans_in.setdefault(plan.get("section", "4"), []).append(plan)
     for s in sections:
         filled = bool(s.get("criteria") or plans_in.get(s["no"]) or any(c in accepted for c in s.get("activities", []))
-                      or (s["no"] == "5" and context.get("phases"))
+                      or (s["no"] == "5" and (context.get("phases") or context.get("period")))
                       or (s["no"] == "6" and (context.get("team") or context.get("projects"))))
         if filled:   # an empty section gets its heading and one line, not a page of its own
             doc.add_page_break()
@@ -164,6 +164,9 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
                 para("الكراسة بتقيّم الخطة دي، ودي عناوينها اللي هتتكتب بالتفصيل للمشروع:")
                 for n, head in enumerate(plan["heads"], start=1):
                     para(f"{n}. {head}")
+        if s["no"] == "5" and context.get("period"):
+            para(f"مدة التنفيذ حسب الكراسة: {context['period']}. البرنامج الزمني التفصيلي بيتبني في حدودها،"
+                 " وأي مدة أطول بتتحسب ثغرة في المراجعة.")
         if s["no"] == "5" and context.get("phases"):
             heading("تسلسل مراحل التنفيذ", 2)
             para("المراحل اللي جنب بعض في نفس الرقم بتشتغل بالتوازي، وكل مرحلة بتبدأ بعد اللي مكتوب قدامها.")

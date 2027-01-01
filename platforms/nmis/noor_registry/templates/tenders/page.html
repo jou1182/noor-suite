@@ -248,6 +248,7 @@
       <div class="metric"><strong>{{ sh.failing_gates | length }}</strong><span>شرط عبور في خطر</span></div>
     </div>
     <p>{{ r.count_line }}</p>
+    <p>{% if r.period %}مدة التنفيذ في الكراسة: <strong>{{ r.period }}</strong>. مراجعة JoUReady بتقارن بيها مدة العرض.{% else %}<span class="muted">الكراسة ما ذكرتش مدة التنفيذ صراحة؛ اسأل عنها في أسئلة الاستيضاح.</span>{% endif %}</p>
     {% if r.weight_map %}<p class="evidence">{{ r.weight_map }}</p>{% endif %}
     {% if r.split %}<p class="hint">{{ r.split }}</p>{% endif %}
     {% if r.scan %}<p class="hint">صفحات الملف: {{ r.scan.pages }} · صفحات صور: {{ r.scan.scanned | length }} · اتقرت بـ OCR: {{ r.scan.ocr_pages | length }}{% if r.scan.engine %} · المحرك: <span class="ltr">Tesseract ara+eng</span>{% endif %}</p>{% endif %}

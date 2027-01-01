@@ -11,6 +11,7 @@ Rules taken from the constitution:
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 VERDICTS = ("جاهز للتقديم", "يحتاج تعديلات طفيفة", "يحتاج تعديلات جوهرية", "غير جاهز")
@@ -100,6 +101,15 @@ def build(tender: dict, regs: dict, marks: dict, sheet: dict, consistency: dict 
 FERN, CREAM, FONT = "4A7C59", "FDFBF3", "Tajawal"
 
 
+_ISO_DATE = re.compile(r"(?<![\d\u2066])(\d{4}-\d{2}-\d{2})(?![\d\u2069])")
+
+
+def _ltr_dates(text: str) -> str:
+    """Wrap ISO dates in a left-to-right isolate: inside a right-to-left run Word and LibreOffice
+    otherwise show 2027-01-20 as 20-01-2027."""
+    return _ISO_DATE.sub("\u2066\\1\u2069", text or "")
+
+
 def to_docx(rep: dict) -> bytes:
     """The final report as a Word file in the owner's house style: Tajawal, fern-green headings and table
     headers with white text, cream page background, right-to-left."""
@@ -131,6 +141,7 @@ def to_docx(rep: dict) -> bytes:
                                       "w:ind", "w:jc", "w:outlineLvl", "w:rPr", "w:sectPr", "w:pPrChange")
         for run in par.runs:
             run.font.name = FONT
+            run.text = _ltr_dates(run.text)
             run._r.get_or_add_rPr().append(OxmlElement("w:rtl"))
         return par
 
@@ -171,7 +182,13 @@ def to_docx(rep: dict) -> bytes:
     for run in title.runs:
         run.font.color.rgb = RGBColor.from_string(FERN)
     rtl(title)
-    para(f"الجهة: {m['owner']} · رقم المنافسة: {m['tender_no']} · تاريخ المراجعة: {m['review_date']}")
+    # The Title style draws a blue rule under it; make it the house green.
+    for bdr in doc.styles["Title"].element.iter(qn("w:bottom")):
+        bdr.set(qn("w:color"), FERN)
+    # One fact per line: a wrapped line splits the date and reverses its parts in right-to-left text.
+    para(f"الجهة: {m['owner']}")
+    para(f"رقم المنافسة: {m['tender_no']}")
+    para(f"تاريخ المراجعة: {m['review_date']}")
     heading("الملخص التنفيذي")
     para(f"الحكم العام: {v['status']}")
     para(f"الدرجة الفنية الموزونة (تقديري): {v['estimated_score']}"

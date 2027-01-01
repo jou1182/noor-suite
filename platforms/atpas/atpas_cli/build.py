@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +34,9 @@ _AFTER_BIDI = ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:cont
                "w:textboxTightWrap", "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange")
 
 
+_ISO_DATE = re.compile(r"(?<![\d\u2066])(\d{4}-\d{2}-\d{2})(?![\d\u2069])")
+
+
 def _rtl(paragraph, font: str) -> None:
     # A right-to-left paragraph starts on the right by itself. An explicit jc="right" is read as
     # "end" by LibreOffice and some Word builds, which pushes Arabic text to the left, so none is set.
@@ -42,6 +46,8 @@ def _rtl(paragraph, font: str) -> None:
         ppr.insert_element_before(ppr.makeelement(qn("w:bidi"), {}), *_AFTER_BIDI)
     for run in paragraph.runs:
         run.font.name = font
+        # ISO dates in a left-to-right isolate, or 2027-02-15 shows as 15-02-2027 in Arabic text.
+        run.text = _ISO_DATE.sub("\u2066\\1\u2069", run.text or "")
         rpr = run._r.get_or_add_rPr()
         fonts = rpr.find(qn("w:rFonts"))
         if fonts is None:

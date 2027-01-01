@@ -482,7 +482,17 @@ def proposal_context(regs: dict | None, project_type: str | None, codes: list[st
             "projects": [{"title": p["title"], "kind": EVIDENCE_KINDS.get(p["kind"], p["kind"])}
                          for p in (projects or [])][:15],
             # Section 5 (programme): the registry's execution sequence for the chosen activities.
-            "phases": _phases(project_type, codes)}
+            "phases": _phases(project_type, codes),
+            # Section 4: skeletons for the plans the booklet scores (quality, safety, risk...), so the
+            # proposal carries their headings even before the team writes them.
+            "plans": _scored_plans(regs)}
+
+
+def _scored_plans(regs: dict | None) -> list[dict]:
+    from .booklet import normalize
+    names = normalize(" ".join(c["name"] for c in (regs or {}).get("criteria", [])))
+    return [{"title": title, "heads": list(heads)} for stem, (title, heads) in PLAN_SKELETONS.items()
+            if normalize(stem) in names]
 
 
 def _phases(project_type: str | None, codes: list[str]) -> list[dict]:

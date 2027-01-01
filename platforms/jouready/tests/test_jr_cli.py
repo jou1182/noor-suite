@@ -129,3 +129,35 @@ def test_international_standards_named_by_the_rfp_are_checked(tmp_path):
     texts = {report["rfp_sha256"]: read_docx(tmp_path, rfp).text,
              report["proposal_sha256"]: read_docx(tmp_path, prop).text}
     validate(report, "review-report", quote_resolver=texts.get)
+
+
+def test_execution_period_longer_than_the_booklet_is_a_gap(tmp_path):
+    """003 DUR-01: the proposal's stated execution period against the booklet's."""
+    def docx(name, lines):
+        d = Document()
+        for line in lines:
+            d.add_paragraph(line)
+        path = tmp_path / name
+        d.save(str(path))
+        return path
+
+    rfp = docx("rfp.docx", ["الضمان سنتان بعد الاستلام.", "مدة تنفيذ المشروع (١٢) شهرًا من تاريخ الاستلام."])
+    tender = {**TENDER, "activity_codes": []}
+
+    def run(lines, out):
+        prop = docx(f"{out}.docx", lines)
+        result = review(root=tmp_path, rfp_path=rfp, proposal_path=prop, tender=tender, version=1,
+                        out_dir=tmp_path / out)
+        report = json.loads(Path(result["report"]).read_text(encoding="utf-8"))
+        texts = {report["rfp_sha256"]: read_docx(tmp_path, rfp).text,
+                 report["proposal_sha256"]: read_docx(tmp_path, prop).text}
+        validate(report, "review-report", quote_resolver=texts.get)
+        return [(f["result"], f["message"]) for f in report["findings"] if f["criterion_id"] == "DUR-01"]
+
+    assert run(["مدة التنفيذ المقترحة 18 شهرا."], "long") == [
+        ("mismatch", "العرض بيقول مدة التنفيذ 18 شهرا، وده أطول من 12 شهرًا في الكراسة.")]
+    assert run(["نلتزم بمدة تنفيذ 360 يوما."], "ok")[0][0] == "match"
+    assert run(["منهجية الحفر والتمديد."], "silent")[0][0] == "mismatch"
+    from jr_cli.docs import read_docx as rd
+    from jr_cli.duration import period
+    assert period(rd(tmp_path, docx("none.docx", ["الضمان سنتان."]))) is None

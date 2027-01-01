@@ -28,13 +28,15 @@ from pathlib import Path
 
 from . import seal as seal_mod
 from .docs import Document, Unreadable, read_docx
+from .duration import period
 from .sbc_refs import extract, first_by_code, standards
 
-CHECKS = ("SBC-01", "ACT-01", "STD-01")
+CHECKS = ("SBC-01", "ACT-01", "STD-01", "DUR-01")
 LIMITATIONS = (
     "فحص إحالات SBC المحدود: يفحص وجود الإحالة وإصدارها فقط، ولا يحقق المطابقة الهندسية.",
     "فحص الأنشطة يتحقق من وجود قسم لكل كود نشاط، ولا يقيّم جودة المحتوى.",
     "فحص المواصفات الدولية (ASTM وAASHTO وBS EN وISO وNFPA وACI وAWWA) يتحقق من ذكر الرقم فقط، ولا يقارن الإصدار.",
+    "فحص مدة التنفيذ يقارن أول مدة مذكورة صراحة في الكراسة والعرض (الشهر 30 يومًا)، ولا يقرأ البرنامج الزمني التفصيلي.",
     "كل حكم مقترح حتى يعتمده صاحب الصلاحية في NMIS.",
 )
 
@@ -97,6 +99,24 @@ def _standard_findings(tender_id: str, rfp: Document, proposal: Document) -> lis
     return findings
 
 
+def _duration_findings(tender_id: str, rfp: Document, proposal: Document) -> list[dict]:
+    need = period(rfp)
+    if need is None:
+        return []
+    have = period(proposal)
+    key = _key(tender_id, "DUR-01", "period")
+    src = [_src("rfp", rfp, need.locator, need.quote)]
+    if have is None:
+        return [{"finding_key": key, "criterion_id": "DUR-01", "result": "mismatch", "sources": src,
+                 "message": f"الكراسة بتحدد مدة التنفيذ بـ {need.words}، والعرض ما ذكرش مدة التنفيذ."}]
+    src.append(_src("proposal", proposal, have.locator, have.quote))
+    if have.days > need.days:
+        return [{"finding_key": key, "criterion_id": "DUR-01", "result": "mismatch", "sources": src,
+                 "message": f"العرض بيقول مدة التنفيذ {have.words}، وده أطول من {need.words} في الكراسة."}]
+    return [{"finding_key": key, "criterion_id": "DUR-01", "result": "match", "sources": src,
+             "message": f"مدة التنفيذ في العرض {have.words}، في حدود {need.words} في الكراسة."}]
+
+
 def _activity_findings(tender: dict, rfp: Document, proposal: Document) -> list[dict]:
     findings = []
     first_rfp = rfp.blocks[0] if rfp.blocks else None
@@ -144,7 +164,8 @@ def review(*, root: Path, rfp_path: Path, proposal_path: Path, tender: dict, ver
     else:
         findings = _sbc_findings(tender_id, docs["rfp"], docs["proposal"]) + \
             _activity_findings(tender, docs["rfp"], docs["proposal"]) + \
-            _standard_findings(tender_id, docs["rfp"], docs["proposal"])
+            _standard_findings(tender_id, docs["rfp"], docs["proposal"]) + \
+            _duration_findings(tender_id, docs["rfp"], docs["proposal"])
     report_id = "RR-" + _key(tender_id, str(version), sha["rfp"], sha["proposal"])[:12]
     generated = _now()
     report = {"schema": "noor.review-report/v1", "report_id": report_id, "tender_id": tender_id,

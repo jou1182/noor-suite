@@ -480,7 +480,24 @@ def proposal_context(regs: dict | None, project_type: str | None, codes: list[st
             "team": [{"role": t["role"], "years": t.get("years"), "cv": (t.get("cvs") or [None])[0],
                       "status": t["status"]} for t in staffing or []],
             "projects": [{"title": p["title"], "kind": EVIDENCE_KINDS.get(p["kind"], p["kind"])}
-                         for p in (projects or [])][:15]}
+                         for p in (projects or [])][:15],
+            # Section 5 (programme): the registry's execution sequence for the chosen activities.
+            "phases": _phases(project_type, codes)}
+
+
+def _phases(project_type: str | None, codes: list[str]) -> list[dict]:
+    """The activities the proposal carries, in the registry's sequence, each with what it follows."""
+    plan = [r for r in activity_plan(project_type) if r["category"] in set(codes)]
+    names = {r["code_id"]: r["name"].replace(" (عينة)", "") for r in activity_plan(project_type)}
+    out, step = [], 0
+    last_order = None
+    for r in plan:
+        if r["order"] != last_order:
+            step += 1
+            last_order = r["order"]
+        out.append({"step": step, "name": names[r["code_id"]],
+                    "after": "، ".join(names.get(d, d) for d in r["dependencies"]) or "—"})
+    return out
 
 
 def proposal_outline(criteria: list[dict]) -> list[dict]:

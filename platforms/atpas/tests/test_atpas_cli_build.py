@@ -59,11 +59,12 @@ def test_cli_refuses_invalid_tender(tmp_path, change):
     assert not (tmp_path / "out" / "proposal-version.json").exists()
 
 
-def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path):
+def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path, monkeypatch):
     """003: with an NMIS context, criteria get a response table, sections carry their activities,
     the codes library and the booklet's own codes get a chapter, and a compliance matrix closes it."""
     sys.path.insert(0, str(REPO / "platforms" / "nmis"))
     from noor_registry.knowledge import proposal_context
+    monkeypatch.setenv("NOOR_ATPAS_CONTENT_DIR", str(LIBRARY.parent))
     library = json.loads(LIBRARY.read_text(encoding="utf-8"))
     regs = {"criteria": [{"id": "E-01", "name": "منهجية تنفيذ الشبكات", "weight": 40},
                          {"id": "E-02", "name": "خطة الجودة", "weight": 30},
@@ -89,6 +90,7 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path):
     assert "TOC" in doc.element.xml and "w:updateFields" in doc.settings.element.xml
     assert "ملخص العرض" in text and "3 معيار بإجمالي وزن 100" in text and "3 نشاط" in text
     assert "الكوادر الرئيسية متحددة لـ 1 وظيفة" in text
+    assert "تسلسل مراحل التنفيذ" in text and "بيبدأ بعد" in cells
     assert "الكوادر الرئيسية المقترحة" in text and "م. أحمد - مدير مشروع (16 سنة)" in cells
     assert "شبكة مياه حي ألف" in cells and "مشروع مماثل" in cells
     assert result["record"]["activity_codes"] == ["001", "002", "003"]

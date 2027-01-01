@@ -145,7 +145,12 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
             heading(f"[{code}] {library[code]['title']}", 2)
             for text in library[code]["paragraphs"]:
                 para(text)
-        has_team = s["no"] == "6" and (context.get("team") or context.get("projects"))
+        if s["no"] == "5" and context.get("phases"):
+            heading("تسلسل مراحل التنفيذ", 2)
+            para("المراحل اللي جنب بعض في نفس الرقم بتشتغل بالتوازي، وكل مرحلة بتبدأ بعد اللي مكتوب قدامها.")
+            table(["المرحلة", "النشاط", "بيبدأ بعد"], [[str(p["step"]), p["name"], p["after"]] for p in context["phases"]])
+        has_team = (s["no"] == "6" and (context.get("team") or context.get("projects"))) or \
+            (s["no"] == "5" and context.get("phases"))
         if s["no"] == "6" and context.get("team"):
             heading("الكوادر الرئيسية المقترحة", 2)
             status_ar = {"OK": "مطابق", "WEAK_MATCH": "خبرة أقل من المطلوب", "INSUFFICIENT": "لسه مفيش مرشح"}

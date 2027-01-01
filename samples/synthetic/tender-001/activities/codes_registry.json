@@ -186,7 +186,7 @@
         "water_transmission",
         "road_maintenance"
       ],
-      "sequence_order": 5,
+      "sequence_order": 1,
       "dependencies": [],
       "status": "active"
     }

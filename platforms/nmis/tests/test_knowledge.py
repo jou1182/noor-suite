@@ -288,3 +288,19 @@ def test_booklet_period_skips_warranty_and_reads_arabic_digits():
     assert period_of("الضمان 24 شهرا بعد الاستلام. مدة تنفيذ المشروع (١٢) شهرًا من تاريخ الاستلام.") == "12 شهرًا"
     assert period_of("مدة العقد 365 يوما") == "365 يوما"
     assert period_of("الضمان سنتان") is None
+
+
+def test_clarification_asks_for_a_missing_period_once():
+    import sqlite3
+
+    from noor_registry.knowledge import clarification_questions
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("CREATE TABLE review_reports (report_id TEXT, tender_id TEXT);"
+                       "CREATE TABLE findings (report_id TEXT, criterion_id TEXT, result TEXT, message TEXT);")
+    regs = {"criteria": [{"id": "E-01", "weight": 100}], "weight_total": 100, "passing_mark": 70, "period": None}
+    qs = clarification_questions(conn, "NT-1", {"result": {"sbc_refs": ["301"], "dates": []}}, regs)
+    assert sum("مدة" in q for q in qs) == 1 and any("مدة تنفيذ المشروع المعتمدة" in q for q in qs)
+    qs = clarification_questions(conn, "NT-1", {"result": {"sbc_refs": ["301"], "dates": []}},
+                                 {**regs, "period": "12 شهرًا"})
+    assert not any("مدة" in q for q in qs)

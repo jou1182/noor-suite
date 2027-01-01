@@ -395,11 +395,13 @@ def clarification_questions(registry_conn, tender_id: str, analysis: dict | None
             qs.append("نرجو تزويدنا بجدول معايير التقييم الفني وأوزانها، لعدم وروده بشكل واضح في الكراسة.")
         if regs.get("passing_mark") is None:
             qs.append("نرجو تأكيد الحد الأدنى للدرجة الفنية المطلوبة للتأهل للتقييم المالي.")
+        if "period" in regs and not regs.get("period"):
+            qs.append("نرجو تأكيد مدة تنفيذ المشروع المعتمدة، لعدم ورودها صراحة في الكراسة.")
     if analysis is not None:
         result = analysis.get("result", {})
         if not result.get("sbc_refs"):
             qs.append("نرجو تحديد إصدارات كود البناء السعودي والمواصفات المعتمدة لهذا المشروع، لعدم ذكرها في الكراسة.")
-        if not result.get("dates"):
+        if not result.get("dates") and not (regs and "period" in regs):
             qs.append("نرجو تأكيد مدة التنفيذ وتاريخ بدء الأعمال المتوقع، لعدم ورودهما في الكراسة.")
     rows = registry_conn.execute(
         "SELECT f.criterion_id, f.result, f.message FROM findings f JOIN review_reports r"

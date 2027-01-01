@@ -491,8 +491,8 @@ def proposal_context(regs: dict | None, project_type: str | None, codes: list[st
 def _scored_plans(regs: dict | None) -> list[dict]:
     from .booklet import normalize
     names = normalize(" ".join(c["name"] for c in (regs or {}).get("criteria", [])))
-    return [{"title": title, "heads": list(heads)} for stem, (title, heads) in PLAN_SKELETONS.items()
-            if normalize(stem) in names]
+    return [{"title": title, "heads": list(heads), "section": section_of_text(title)}
+            for stem, (title, heads) in PLAN_SKELETONS.items() if normalize(stem) in names]
 
 
 def _phases(project_type: str | None, codes: list[str]) -> list[dict]:

@@ -82,17 +82,34 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path, mo
     doc = Document(result["docx"])
     text = "\n".join(p.text for p in doc.paragraphs)
     cells = "\n".join(c.text for t in doc.tables for r in t.rows for c in r.cells)
-    assert "الاستجابة لمعايير التقييم" in text and "درجة العبور الفنية 70" in text
+    assert "الاستجابة لمعايير التقييم" in text and "الحد الأدنى للنجاح الفني 70" in text
     assert "E-02 خطة الجودة" in cells and "4. خطط الجودة والسلامة والبيئة والمخاطر" in cells
     assert "الأكواد والمواصفات المرجعية" in text and "SBC 701" in cells
     assert "REQ-001" in cells and "0.x خطابات الالتزام والمستندات النظامية" in cells
     assert [p.style.name for p in doc.paragraphs if p.text.startswith("[001]")] == ["Heading 2"]
     assert "TOC" in doc.element.xml and "w:updateFields" in doc.settings.element.xml
-    assert "ملخص العرض" in text and "3 معيار بإجمالي وزن 100" in text and "3 نشاط" in text
-    assert "الكوادر الرئيسية متحددة لـ 1 وظيفة" in text
-    assert "هيكل خطة الجودة" in text and "خطة الفحص والاختبار (ITP)" in text
-    assert "تسلسل مراحل التنفيذ" in text and "بيبدأ بعد" in cells
-    assert "مدة التنفيذ حسب الكراسة: 12 شهرًا" in text
+    assert "ملخص العرض" in text and "3 معيارًا بإجمالي وزن 100" in text and "3 نشاطًا" in text
+    assert "حُددت الكوادر الرئيسية لعدد 1" in text
+    assert "ملاحظة للفريق (تُحذف قبل التقديم): الكراسة تقيّم هذه الخطة" in text and "خطة الفحص والاختبار (ITP)" in text
+    assert "تسلسل مراحل التنفيذ" in text and "تبدأ بعد" in cells
+    assert "خلال مدة التنفيذ المحددة في كراسة الشروط (12 شهرًا)" in text
     assert "الكوادر الرئيسية المقترحة" in text and "م. أحمد - مدير مشروع (16 سنة)" in cells
     assert "شبكة مياه حي ألف" in cells and "مشروع مماثل" in cells
     assert result["record"]["activity_codes"] == ["001", "002", "003"]
+
+
+def test_team_gaps_stay_in_team_notes_not_in_the_evaluators_text(tmp_path, monkeypatch):
+    """A candidate short of the asked years is for the team: a marked note, never a table cell."""
+    monkeypatch.setenv("NOOR_ATPAS_CONTENT_DIR", str(LIBRARY.parent))
+    library = json.loads(LIBRARY.read_text(encoding="utf-8"))
+    context = {"schema": "noor.proposal-context/v1", "sections": [
+        {"no": "6", "title": "الهيكل التنظيمي والكوادر", "criteria": [], "activities": []}],
+        "team": [{"role": "مدير المشروع", "years": 15, "cv": "م. سامي - مدير مشروع (9 سنوات)", "status": "WEAK_MATCH"},
+                 {"role": "مهندس سلامة", "years": 5, "cv": None, "status": "INSUFFICIENT"}]}
+    doc = Document(build(tender=TENDER, library=library, profile=_profile(), out_dir=tmp_path, version=1,
+                         requested_by="pm", context=context)["docx"])
+    cells = "\n".join(c.text for t in doc.tables for r in t.rows for c in r.cells)
+    assert "أقل من المطلوب" not in cells and "خزنة" not in cells and "م. سامي" in cells
+    notes = [p for p in doc.paragraphs if "أقل من المطلوب" in p.text or "لا يوجد مرشح" in p.text]
+    assert len(notes) == 2 and all(p.text.startswith("ملاحظة للفريق (تُحذف قبل التقديم)") for p in notes)
+    assert all(r.italic for p in notes for r in p.runs)

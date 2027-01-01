@@ -99,23 +99,29 @@ def _summary_lines(context: dict, accepted: list[str], tender: dict, company: st
     weight = sum(float(c.get("weight") or 0) for c in criteria)
     lines = [f"تتقدم {company} بعرضها الفني لمنافسة «{tender['title']}» لصالح {tender['issuing_entity']}."]
     if criteria:
-        lines.append(f"العرض مرتب بنفس معايير التقييم في الكراسة: {len(criteria)} معيار بإجمالي وزن {weight:g}، "
-                     "ولكل معيار قسم بيرد عليه بالاسم.")
+        lines.append(f"رُتّب العرض وفق معايير التقييم الواردة في كراسة الشروط ({len(criteria)} معيارًا بإجمالي"
+                     f" وزن {weight:g})، وخُصص لكل معيار قسم يستجيب له بالاسم.")
     if accepted:
-        lines.append(f"منهجية التنفيذ بتغطي {len(accepted)} نشاط من مكتبة الشركة المعتمدة.")
+        lines.append(f"تغطي منهجية التنفيذ {len(accepted)} نشاطًا من مكتبة الشركة المعتمدة.")
     team = [t for t in context.get("team") or [] if t.get("cv")]
     if team:
-        lines.append(f"الكوادر الرئيسية متحددة لـ {len(team)} وظيفة من اللي الكراسة طالباها.")
+        lines.append(f"حُددت الكوادر الرئيسية لعدد {len(team)} من الوظائف التي تطلبها الكراسة.")
     if context.get("booklet_codes") or context.get("standards"):
-        lines.append("الأعمال هتتنفذ طبقًا لكود البناء السعودي والمواصفات اللي الكراسة بتسميها.")
+        lines.append("تُنفَّذ الأعمال وفق كود البناء السعودي والمواصفات المسماة في كراسة الشروط.")
     if context.get("matrix"):
-        lines.append(f"ملحق مصفوفة الالتزام بيرد على {len(context['matrix'])} متطلب من متطلبات الكراسة.")
+        lines.append(f"يستجيب ملحق مصفوفة الالتزام لعدد {len(context['matrix'])} من متطلبات الكراسة.")
     return lines
 
 
 def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, heading, table,
-              summary: list[str] | None = None) -> None:
-    """The evaluator's layout: criteria response, one chapter per section, codes, compliance matrix."""
+              summary: list[str] | None = None, note=None) -> None:
+    """The evaluator's layout: criteria response, one chapter per section, codes, compliance matrix.
+
+    What the evaluator reads is formal Arabic. Guidance for our own team (what to write, a candidate
+    short of the asked years) goes through ``note``: grey italic lines marked for removal before
+    submission, so nothing internal reaches the client by mistake.
+    """
+    note = note or para
     heading("المحتويات", 1)
     _toc(doc)
     doc.add_page_break()
@@ -128,15 +134,15 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
     criteria = [(c, s) for s in sections for c in s.get("criteria", [])]
     heading("الاستجابة لمعايير التقييم", 1)
     if criteria:
-        head = "كل معيار في كراسة الشروط ليه قسم في العرض بيرد عليه، بنفس رقمه ووزنه."
+        head = "خُصص لكل معيار من معايير التقييم الواردة في كراسة الشروط قسم مستقل في هذا العرض يحمل رقمه ووزنه."
         if context.get("pass_mark"):
-            head += f" درجة العبور الفنية {context['pass_mark']:g} من {context.get('weight_total') or 100:g}."
+            head += f" الحد الأدنى للنجاح الفني {context['pass_mark']:g} من {context.get('weight_total') or 100:g}."
         para(head)
         table(["المعيار", "الوزن", "القسم في العرض"],
               [[f"{c['id']} {c['name']}", f"{float(c.get('weight') or 0):g}", f"{s['no']}. {s['title']}"]
                for c, s in criteria])
     else:
-        para("الكراسة ما اتحللتش لسه، فالأقسام ماشية على الهيكل المعتاد للعرض الفني.")
+        note("لم تُحلَّل الكراسة بعد، لذا اتبعت الأقسام الهيكل المعتاد للعرض الفني.")
     placed = set()
     plans_in = {}
     for plan in context.get("plans") or []:
@@ -149,7 +155,7 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
             doc.add_page_break()
         heading(f"{s['no']}. {s['title']}", 1)
         if s.get("criteria"):
-            para("القسم ده بيرد على: " + "، ".join(
+            para("يستجيب هذا القسم لمعايير التقييم التالية: " + "، ".join(
                 f"{c['id']} {c['name']} (وزن {float(c.get('weight') or 0):g})" for c in s["criteria"]))
         for code in s.get("activities", []):
             if code not in accepted or code in placed:
@@ -160,30 +166,35 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
                 para(text)
         if plans_in.get(s["no"]):
             for plan in plans_in[s["no"]]:
-                heading(f"هيكل {plan['title']}", 2)
-                para("الكراسة بتقيّم الخطة دي، ودي عناوينها اللي هتتكتب بالتفصيل للمشروع:")
+                heading(plan["title"], 2)
+                note("الكراسة تقيّم هذه الخطة. هذه عناوينها، ويُكتب تحت كل عنوان محتوى تفصيلي لهذا المشروع.")
                 for n, head in enumerate(plan["heads"], start=1):
                     para(f"{n}. {head}")
         if s["no"] == "5" and context.get("period"):
-            para(f"مدة التنفيذ حسب الكراسة: {context['period']}. البرنامج الزمني التفصيلي بيتبني في حدودها،"
-                 " وأي مدة أطول بتتحسب ثغرة في المراجعة.")
+            para(f"نلتزم بتنفيذ الأعمال خلال مدة التنفيذ المحددة في كراسة الشروط ({context['period']})،"
+                 " ويُعدّ البرنامج الزمني التفصيلي في حدودها.")
         if s["no"] == "5" and context.get("phases"):
             heading("تسلسل مراحل التنفيذ", 2)
-            para("المراحل اللي جنب بعض في نفس الرقم بتشتغل بالتوازي، وكل مرحلة بتبدأ بعد اللي مكتوب قدامها.")
-            table(["المرحلة", "النشاط", "بيبدأ بعد"], [[str(p["step"]), p["name"], p["after"]] for p in context["phases"]])
+            para("تُنفَّذ الأنشطة التي تحمل رقم المرحلة نفسه بالتوازي، وتبدأ كل مرحلة بعد اكتمال ما يسبقها.")
+            table(["المرحلة", "النشاط", "تبدأ بعد"], [[str(p["step"]), p["name"], p["after"]] for p in context["phases"]])
         has_team = (s["no"] == "6" and (context.get("team") or context.get("projects"))) or \
             (s["no"] == "5" and context.get("phases")) or bool(plans_in.get(s["no"]))
         if s["no"] == "6" and context.get("team"):
             heading("الكوادر الرئيسية المقترحة", 2)
-            status_ar = {"OK": "مطابق", "WEAK_MATCH": "خبرة أقل من المطلوب", "INSUFFICIENT": "لسه مفيش مرشح"}
-            table(["الوظيفة", "الخبرة المطلوبة", "المرشح من خزنة الشركة", "الحالة"],
-                  [[t["role"], f"{t['years']} سنة" if t.get("years") else "—", t.get("cv") or "—",
-                    status_ar.get(t["status"], t["status"])] for t in context["team"]])
+            table(["الوظيفة", "الخبرة المطلوبة", "المرشح"],
+                  [[t["role"], f"{t['years']} سنة" if t.get("years") else "—", t.get("cv") or "—"]
+                   for t in context["team"]])
+            # A candidate short of the asked years, or a missing one, is for the team, never the evaluator.
+            gaps = {"WEAK_MATCH": "خبرة المرشح أقل من المطلوب أو غير مكتوبة في اسم السيرة",
+                    "INSUFFICIENT": "لا يوجد مرشح في خزنة الشركة"}
+            for t in context["team"]:
+                if t["status"] in gaps:
+                    note(f"{t['role']}: {gaps[t['status']]}.")
         if s["no"] == "6" and context.get("projects"):
             heading("المشاريع المماثلة والمكتملة والجارية", 2)
             table(["المشروع", "النوع"], [[p["title"], p["kind"]] for p in context["projects"]])
         if not s.get("criteria") and not has_team and not any(c in accepted for c in s.get("activities", [])):
-            para("مفيش معيار في الكراسة ولا نشاط في المكتبة للقسم ده؛ يتكتب من الفريق لو مطلوب.")
+            note("لا يوجد معيار في الكراسة ولا نشاط في المكتبة لهذا القسم؛ يكتبه الفريق إن كان مطلوبًا.")
     left = [c for c in accepted if c not in placed]
     if left:
         heading("أنشطة إضافية", 1)
@@ -196,7 +207,7 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
     if standards or named:
         doc.add_page_break()
         heading("الأكواد والمواصفات المرجعية", 1)
-        para("الأعمال هتتنفذ طبقًا لأحدث إصدار معتمد من الأكواد والمواصفات دي، والمذكور في الكراسة ليه الأولوية.")
+        para("تُنفَّذ الأعمال وفق أحدث إصدار معتمد من الأكواد والمواصفات التالية، مع أولوية ما ورد في كراسة الشروط.")
         rows = [["مذكور في الكراسة", "، ".join(named)]] if named else []
         rows += [[s["area"], "، ".join(s["codes"])] for s in standards]
         table(["المجال", "الكود أو المواصفة"], rows)
@@ -245,6 +256,13 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
         _rtl(p, font)
         return p
 
+    def note(text: str):
+        """A line for our own team, grey italic and marked, to be removed before submission."""
+        p = para(f"ملاحظة للفريق (تُحذف قبل التقديم): {text}", color="#7A7A7A")
+        for run in p.runs:
+            run.italic = True
+        return p
+
     def heading(text: str, level: int = 1):
         p = doc.add_heading(text, level=level)
         for run in p.runs:
@@ -282,7 +300,7 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
     doc.add_page_break()
     if context:
         _laid_out(doc, context, accepted, library, para, heading, table,
-                  _summary_lines(context, accepted, tender, profile["company_name"]))
+                  _summary_lines(context, accepted, tender, profile["company_name"]), note=note)
     else:
         para("فهرس الأنشطة", size=16, bold=True, color=primary)
         for code in accepted:

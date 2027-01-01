@@ -260,6 +260,19 @@ def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):
     word = _Doc(io.BytesIO(pm.get(f"/tenders/{tender_id}/report.docx").data))
     cells = [c.text for t in word.tables for r in t.rows for c in r.cells]
     assert "مش لاقيين له فقرة" in cells and "موجود" in cells
+    # A second version that cites SBC 801 closes that gap; the page says so.
+    doc2 = Document()
+    for text in ("العرض الفني لشبكة المياه والصرف",
+                 "منهجية التنفيذ طبقًا للكود الصحي السعودي SBC 701 والأحمال حسب SBC 301.",
+                 "الحماية من الحريق في المرافق وفق SBC 801-2018."):
+        doc2.add_paragraph(text)
+    buf2 = io.BytesIO()
+    doc2.save(buf2)
+    assert post(pm, f"/tenders/{tender_id}/proposal-upload",
+                proposal=(io.BytesIO(buf2.getvalue()), "عرض الفريق 2.docx")).status_code == 302
+    assert post(pm, f"/tenders/{tender_id}/review", rfp_name=booklet).status_code == 302
+    page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
+    assert "من الإصدار 1 للإصدار 2" in page and "اتقفلت 1 ثغرة" in page
     assert sum("العرض ساكت تقريبًا" in a["action"] for a in data["actions"]) == \
         list(data["notes"]["coverage"].values()).count(False)
     assert pm.get(f"/tenders/{tender_id}/report.json").status_code == 200

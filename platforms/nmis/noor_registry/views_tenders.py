@@ -132,6 +132,7 @@ def tender_page(tender_id):
     context.update(_intelligence(row, context.get("analysis")))
     from .views_approval import task_rights
     context["task_rights"] = task_rights(conn, tender_id)
+    context["review_progress"] = _review_progress(conn, tender_id)
     context["team"] = conn.execute(
         "SELECT DISTINCT u.user_id, u.display_name FROM memberships m JOIN users u ON u.user_id = m.user_id"
         " WHERE m.tender_id = ? AND m.role != 'viewer' ORDER BY u.display_name", (tender_id,)).fetchall()
@@ -168,6 +169,28 @@ def _matrix(tender_id):
             cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
         out["staffing"] = knowledge.staffing_match(regs, cvs)
         out["coverage"] = knowledge.criteria_coverage(regs["criteria"], _proposal_text(tender_id))
+    return out
+
+
+def _review_progress(conn, tender_id: str) -> dict:
+    """Per review: matches, gaps and unverifiable counts; and between the last two reviews, which gaps
+    closed and which are new (finding keys are stable across proposal versions)."""
+    rows = conn.execute("SELECT report_id, proposal_version FROM review_reports WHERE tender_id = ?"
+                        " ORDER BY proposal_version, rowid", (tender_id,)).fetchall()
+    counts, gaps = {}, {}
+    for r in rows:
+        found = conn.execute("SELECT finding_key, criterion_id, result, message FROM findings WHERE report_id = ?",
+                             (r["report_id"],)).fetchall()
+        counts[r["report_id"]] = {k: sum(f["result"] == k for f in found) for k in ("match", "mismatch", "unverifiable")}
+        gaps[r["report_id"]] = {f["finding_key"]: f"{f['criterion_id']}: {f['message']}" for f in found
+                                if f["result"] != "match"}
+    out = {"counts": counts, "closed": [], "new": [], "compared": None}
+    if len(rows) >= 2:
+        prev, last = rows[-2], rows[-1]
+        before, now = gaps[prev["report_id"]], gaps[last["report_id"]]
+        out["closed"] = [before[k] for k in before if k not in now]
+        out["new"] = [now[k] for k in now if k not in before]
+        out["compared"] = (prev["proposal_version"], last["proposal_version"])
     return out
 
 

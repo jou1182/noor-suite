@@ -409,3 +409,8 @@ meter.score { width: 100%; height: .7rem; }
 .plain-list li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; padding: .55rem 0; border-bottom: 1px solid var(--rule); }
 .plain-list li:last-child { border-bottom: 0; }
 .plain-list li a { font-weight: 600; }
+
+/* Review progress between two proposal versions */
+.callout { padding: .75rem 1rem; margin: 0 0 1rem; border-radius: var(--r-md); background: var(--brand-soft); border-inline-start: 4px solid var(--brand); }
+.callout p { margin: 0 0 .35rem; }
+.callout ul { margin: .35rem 0 0; }

@@ -297,7 +297,12 @@
   <section class="panel stage-section" id="review" aria-labelledby="reports-h">
     <div class="panel-head"><h2 id="reports-h">المراجعة قبل التقديم</h2><span class="muted">JoUReady · كل ثغرة بدليل من الكراسة</span></div>
     {% if reports %}
-    <ul class="gap-list">{% for r in reports %}<li><div class="gap-head"><strong class="ltr">{{ r.report_id }}</strong><span class="muted">على الإصدار {{ r.proposal_version }} · {{ r.approval_state }}</span></div></li>{% endfor %}</ul>
+    {% set rp = review_progress %}
+    {% if rp.compared %}<div class="callout"><p><strong>من الإصدار {{ rp.compared[0] }} للإصدار {{ rp.compared[1] }}:</strong> اتقفلت {{ rp.closed | length }} ثغرة{% if rp.new %}، وظهرت {{ rp.new | length }} جديدة{% endif %}.</p>
+      {% if rp.closed %}<details><summary>اللي اتقفل</summary><ul>{% for g in rp.closed %}<li>{{ g }}</li>{% endfor %}</ul></details>{% endif %}
+      {% if rp.new %}<details open><summary>اللي ظهر جديد</summary><ul>{% for g in rp.new %}<li>{{ g }}</li>{% endfor %}</ul></details>{% endif %}</div>{% endif %}
+    <ul class="gap-list">{% for r in reports %}{% set n = rp.counts.get(r.report_id, {}) %}<li><div class="gap-head"><strong class="ltr">{{ r.report_id }}</strong><span class="muted">على الإصدار {{ r.proposal_version }} · {{ r.approval_state }}</span></div>
+      <p class="hint">مطابق {{ n.match or 0 }} · ثغرات {{ n.mismatch or 0 }}{% if n.unverifiable %} · مش متحقق منه {{ n.unverifiable }}{% endif %}</p></li>{% endfor %}</ul>
     {% else %}<p class="muted">لسه مفيش مراجعة. ارفع الكراسة واختارها هنا، وبعدها راجع آخر إصدار من العرض عليها.</p>{% endif %}
     {% if can_review and versions %}
     <form class="inline-form" method="post" action="{{ url_for('review.run_review', tender_id=tender.tender_id) }}">

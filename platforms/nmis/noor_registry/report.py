@@ -110,9 +110,9 @@ def _ltr_dates(text: str) -> str:
     return _ISO_DATE.sub("\u2066\\1\u2069", text or "")
 
 
-def to_docx(rep: dict) -> bytes:
-    """The final report as a Word file in the owner's house style: Tajawal, fern-green headings and table
-    headers with white text, cream page background, right-to-left."""
+def house_doc():
+    """A blank Word document in the owner's house style (Tajawal, fern-green headings and table headers
+    with white text, cream page, right-to-left) and its helpers: (doc, heading, para, table, save)."""
     import io
 
     from docx import Document
@@ -177,14 +177,30 @@ def to_docx(rep: dict) -> bytes:
                 rtl(cell.paragraphs[0])
         return t
 
+    def save() -> bytes:
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()
+
+    # The Title style draws a blue rule under it; make it the house green.
+    for bdr in doc.styles["Title"].element.iter(qn("w:bottom")):
+        bdr.set(qn("w:color"), FERN)
+    para.rtl = rtl   # for callers that add their own paragraphs (titles, lists)
+    return doc, heading, para, table, save
+
+
+def to_docx(rep: dict) -> bytes:
+    """The final report as a Word file in the owner's house style: Tajawal, fern-green headings and table
+    headers with white text, cream page background, right-to-left."""
+    from docx.shared import RGBColor
+
+    doc, heading, para, table, save = house_doc()
+    rtl = para.rtl
     m, v = rep["meta"], rep["verdict"]
     title = doc.add_heading(f"تقرير المراجعة الفنية: {m['project']}", 0)
     for run in title.runs:
         run.font.color.rgb = RGBColor.from_string(FERN)
     rtl(title)
-    # The Title style draws a blue rule under it; make it the house green.
-    for bdr in doc.styles["Title"].element.iter(qn("w:bottom")):
-        bdr.set(qn("w:color"), FERN)
     # One fact per line: a wrapped line splits the date and reverses its parts in right-to-left text.
     para(f"الجهة: {m['owner']}")
     para(f"رقم المنافسة: {m['tender_no']}")
@@ -229,6 +245,4 @@ def to_docx(rep: dict) -> bytes:
         for d in rep["documents"]:
             para("• " + d["name"])
     para("أُعد هذا التقرير آليًا من سجلات منصة النور وأحكام المراجعين؛ القرار النهائي للمعتمد.")
-    buf = io.BytesIO()
-    doc.save(buf)
-    return buf.getvalue()
+    return save()

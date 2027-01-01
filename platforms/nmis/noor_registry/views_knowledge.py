@@ -566,6 +566,30 @@ def _report_inputs(tender_id: str):
                              m.get("coverage"))
 
 
+@bp.get("/tenders/<tender_id>/staffing.docx")
+@login_required
+def staffing_docx(tender_id):
+    """The proposed-staff file: each role the booklet asks for, the CV that fills it, and what to tailor."""
+    from flask import Response
+
+    from . import staffing_doc
+    from .views_tenders import _matrix
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    row = db().execute("SELECT * FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+    if row is None:
+        abort(404)
+    staffing = (_matrix(tender_id) or {}).get("staffing")
+    if not staffing:
+        return message("الكراسة مفيهاش كوادر مطلوبة، أو سجلاتها لسه ما اتبنتش من مرحلة التحليل.", 409)
+    return Response(staffing_doc.to_docx(dict(row), staffing),
+                    mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename=Staffing_{tender_id}.docx"})
+
+
 @bp.get("/tenders/<tender_id>/report")
 @login_required
 def final_report(tender_id):

@@ -260,6 +260,12 @@ def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):
     word = _Doc(io.BytesIO(pm.get(f"/tenders/{tender_id}/report.docx").data))
     cells = [c.text for t in word.tables for r in t.rows for c in r.cells]
     assert "مش لاقيين له فقرة" in cells and "موجود" in cells
+    # The proposed-staff file: every role the booklet asks for, with the CV status and a tailoring checklist.
+    assert "ملف الكوادر المقترحة" in page
+    staff = _Doc(io.BytesIO(pm.get(f"/tenders/{tender_id}/staffing.docx").data))
+    text = "\n".join(p.text for p in staff.paragraphs)
+    assert "ملف الكوادر المقترحة" in text and "☐" in text and "المطلوب:" in text
+    assert staff.tables and staff.tables[0].rows[0].cells[0].text == "الوظيفة"
     # A second version that cites SBC 801 closes that gap; the page says so.
     doc2 = Document()
     for text in ("العرض الفني لشبكة المياه والصرف",

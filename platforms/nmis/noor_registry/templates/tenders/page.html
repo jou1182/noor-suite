@@ -208,6 +208,7 @@
         <td>{% if s.years %}{{ s.years }} سنة على الأقل{% else %}<span class="muted">مش محددة</span>{% endif %}</td>
         <td>{% if s.status == 'OK' %}{{ s.cvs | join('، ') }}{% elif s.status == 'WEAK_MATCH' %}{{ s.cvs | join('، ') }} <span class="muted">· المسمى مطابق والخبرة أقل أو مش مكتوبة في الاسم</span>{% else %}<strong>ناقصة</strong>{% endif %}</td>
         <td>{{ s.stress | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
+    <p><a class="button secondary" href="{{ url_for('knowledge.staffing_docx', tender_id=tender.tender_id) }}">نزّل ملف الكوادر المقترحة (Word)</a></p>
     {% endif %}
     <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>
     <p>مشاريع مماثلة: {{ assets.projects | length }} · سير ذاتية في التخصص: {{ assets.cvs | length }}</p>

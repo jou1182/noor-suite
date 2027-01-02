@@ -128,7 +128,8 @@ def _cover_letter(tender: dict, company: str) -> list[str]:
         "ونؤكد استعدادنا لتقديم أي إيضاحات أو مستندات إضافية تطلبونها.",
         "وتفضلوا بقبول فائق الاحترام والتقدير،",
         f"{company}",
-        "الاسم: ............................  الصفة: ............................  التاريخ: ............",
+        # Labels only, no dotted blanks: the consistency check reads a run of dots as a template leftover.
+        "الاسم:", "الصفة:", "التوقيع والختم:", "التاريخ:",
     ]
 
 

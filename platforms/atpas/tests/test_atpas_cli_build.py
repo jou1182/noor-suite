@@ -96,6 +96,8 @@ def test_build_lays_the_proposal_out_the_way_the_evaluator_reads_it(tmp_path, mo
     assert "ملاحظة للفريق (تُحذف قبل التقديم): الكراسة تقيّم هذه الخطة" in text and "خطة الفحص والاختبار (ITP)" in text
     assert "تسلسل مراحل التنفيذ" in text and "تبدأ بعد" in cells
     assert "خلال مدة التنفيذ المحددة في كراسة الشروط (12 شهرًا)" in text
+    assert "خطاب تقديم العرض الفني" in text and "الموضوع: تقديم العرض الفني لمنافسة «شبكة مصطنعة»" in text
+    assert "السادة / جهة مصطنعة المحترمين" in text
     assert "الكوادر الرئيسية المقترحة" in text and "م. أحمد - مدير مشروع (16 سنة)" in cells
     assert "شبكة مياه حي ألف" in cells and "مشروع مماثل" in cells
     assert result["record"]["activity_codes"] == ["001", "002", "003"]

@@ -113,8 +113,27 @@ def _summary_lines(context: dict, accepted: list[str], tender: dict, company: st
     return lines
 
 
+def _cover_letter(tender: dict, company: str) -> list[str]:
+    """A formal submission letter for section 0, from the tender's own facts. Nothing is signed here:
+    the signatory block is left for the company's authorised signatory."""
+    ref = f" رقم ({tender['etimad_ref']})" if tender.get("etimad_ref") else ""
+    return [
+        f"السادة / {tender['issuing_entity']} المحترمين",
+        "السلام عليكم ورحمة الله وبركاته،",
+        f"الموضوع: تقديم العرض الفني لمنافسة «{tender['title']}»{ref}",
+        f"بالإشارة إلى المنافسة المذكورة أعلاه، يسرّ {company} أن تتقدم بعرضها الفني المرفق، والمُعَدّ وفق"
+        " كراسة الشروط والمواصفات ومعايير التقييم الواردة فيها.",
+        "ويتضمن العرض منهجية التنفيذ والبرنامج الزمني والهيكل التنظيمي والكوادر الرئيسية وخطط الجودة"
+        " والسلامة، إضافة إلى مصفوفة الالتزام بمتطلبات الكراسة.",
+        "ونؤكد استعدادنا لتقديم أي إيضاحات أو مستندات إضافية تطلبونها.",
+        "وتفضلوا بقبول فائق الاحترام والتقدير،",
+        f"{company}",
+        "الاسم: ............................  الصفة: ............................  التاريخ: ............",
+    ]
+
+
 def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, heading, table,
-              summary: list[str] | None = None, note=None) -> None:
+              summary: list[str] | None = None, note=None, letter: list[str] | None = None) -> None:
     """The evaluator's layout: criteria response, one chapter per section, codes, compliance matrix.
 
     What the evaluator reads is formal Arabic. Guidance for our own team (what to write, a candidate
@@ -150,6 +169,7 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
     for s in sections:
         filled = bool(s.get("criteria") or plans_in.get(s["no"]) or any(c in accepted for c in s.get("activities", []))
                       or (s["no"] == "5" and (context.get("phases") or context.get("period")))
+                      or (s["no"] == "0" and letter)
                       or (s["no"] == "6" and (context.get("team") or context.get("projects"))))
         if filled:   # an empty section gets its heading and one line, not a page of its own
             doc.add_page_break()
@@ -157,6 +177,11 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
         if s.get("criteria"):
             para("يستجيب هذا القسم لمعايير التقييم التالية: " + "، ".join(
                 f"{c['id']} {c['name']} (وزن {float(c.get('weight') or 0):g})" for c in s["criteria"]))
+        if s["no"] == "0" and letter:
+            heading("خطاب تقديم العرض الفني", 2)
+            for line in letter:
+                para(line)
+            note("يُطبع الخطاب على ورق الشركة الرسمي، ويوقّعه المفوض بالتوقيع ويختمه قبل التقديم.")
         for code in s.get("activities", []):
             if code not in accepted or code in placed:
                 continue
@@ -177,7 +202,8 @@ def _laid_out(doc, context: dict, accepted: list[str], library: dict, para, head
             heading("تسلسل مراحل التنفيذ", 2)
             para("تُنفَّذ الأنشطة التي تحمل رقم المرحلة نفسه بالتوازي، وتبدأ كل مرحلة بعد اكتمال ما يسبقها.")
             table(["المرحلة", "النشاط", "تبدأ بعد"], [[str(p["step"]), p["name"], p["after"]] for p in context["phases"]])
-        has_team = (s["no"] == "6" and (context.get("team") or context.get("projects"))) or \
+        has_team = (s["no"] == "0" and bool(letter)) or \
+            (s["no"] == "6" and (context.get("team") or context.get("projects"))) or \
             (s["no"] == "5" and context.get("phases")) or bool(plans_in.get(s["no"]))
         if s["no"] == "6" and context.get("team"):
             heading("الكوادر الرئيسية المقترحة", 2)
@@ -303,7 +329,8 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
     doc.add_page_break()
     if context:
         _laid_out(doc, context, accepted, library, para, heading, table,
-                  _summary_lines(context, accepted, tender, profile["company_name"]), note=note)
+                  _summary_lines(context, accepted, tender, profile["company_name"]), note=note,
+                  letter=_cover_letter(tender, profile["company_name"]))
     else:
         para("فهرس الأنشطة", size=16, bold=True, color=primary)
         for code in accepted:

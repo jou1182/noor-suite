@@ -773,6 +773,28 @@ def portfolio(registry_conn, kb, data_dir) -> dict:
                         for o in outcomes if o.get("lesson")][-6:][::-1]}
 
 
+CERT_CLAIMS = (("ISO 9001", r"ISO\s*9001"), ("ISO 14001", r"ISO\s*14001"),
+               ("ISO 45001", r"ISO\s*45001|OHSAS\s*18001"))
+
+
+def certificate_claims(proposal_text: str | None, evidence: list[dict], closing_at: str | None) -> list[dict]:
+    """Every certificate the proposal says we hold, against the vault: a claim the evaluator can ask us to
+    prove. ``backed`` has a vault document valid to the closing date, ``expires`` has one that ends before
+    it, ``missing`` has none."""
+    import re
+    text = proposal_text or ""
+    closing = (closing_at or "")[:10]
+    out = []
+    for name, pattern in CERT_CLAIMS:
+        if not re.search(pattern, text, re.IGNORECASE):
+            continue
+        docs = [e for e in evidence if re.search(pattern, e.get("title") or "", re.IGNORECASE)]
+        live = [e for e in docs if not e.get("valid_until") or not closing or e["valid_until"] >= closing]
+        status = "backed" if live else "expires" if docs else "missing"
+        out.append({"name": name, "status": status, "doc": (live or docs or [{}])[0].get("title")})
+    return out
+
+
 REVIEW_CHECKS = {"SBC-01": "إحالات كود البناء السعودي", "ACT-01": "أقسام الأنشطة المطلوبة",
                  "STD-01": "المواصفات الدولية اللي الكراسة بتسميها", "DUR-01": "مدة التنفيذ"}
 

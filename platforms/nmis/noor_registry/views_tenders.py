@@ -141,6 +141,12 @@ def tender_page(tender_id):
                              "late": sum(t["status"] == "open" and (t["due_at"] or "9") < now
                                          for t in context["tasks"])}
     context["now"] = now
+    from flask import current_app
+
+    from . import knowledge
+    with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+        evidence = [dict(r) for r in kb.execute("SELECT title, valid_until FROM evidence")]
+    context["claims"] = knowledge.certificate_claims(_proposal_text(tender_id), evidence, row["closing_at"])
     context["readiness"] = _readiness(conn, tender_id, context)
     if not context["activity_codes_text"] and context.get("plan_codes"):
         # Nothing chosen and the booklet suggested nothing: start from the codes registry for the project type.
@@ -186,6 +192,8 @@ def _readiness(conn, tender_id: str, context: dict) -> list[dict]:
     open_tasks = sum(t["status"] == "open" for t in context.get("tasks") or [])
     assets = context.get("assets") or {}
     held = len(assets.get("missing") or []) + len(assets.get("expiring") or [])
+    claims = context.get("claims") or []
+    unbacked = [c["name"] for c in claims if c["status"] != "backed"]
     return [
         {"ok": latest is not None, "label": "فيه إصدار من العرض الفني",
          "left": "ابنِ العرض بـ ATPAS أو ارفع عرض الفريق."},
@@ -199,6 +207,8 @@ def _readiness(conn, tender_id: str, context: dict) -> list[dict]:
         {"ok": open_tasks == 0, "label": "مهام الفريق كلها اتقفلت", "left": f"{open_tasks} مهمة مفتوحة."},
         {"ok": held == 0, "label": "مستندات الشركة كاملة وسارية لحد الإغلاق",
          "left": f"{held} مستند ناقص أو بينتهي قبل الإغلاق."},
+        {"ok": not unbacked, "label": "كل شهادة مذكورة في العرض ليها مستند ساري في الخزنة",
+         "left": "من غير مستند ساري: " + "، ".join(unbacked) + "."},
     ]
 
 

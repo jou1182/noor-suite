@@ -350,3 +350,13 @@ def test_booklet_inquiry_deadline_gregorian_only():
     assert inquiry_deadline_of("اخر يوم للاستفسارات 2027-1-5") == "2027-01-05"
     assert inquiry_deadline_of("آخر موعد لتقديم العروض 2027-02-15") is None
     assert inquiry_deadline_of("آخر موعد للاستفسارات 1448-07-10") is None   # Hijri
+
+
+def test_certificate_claims_against_the_vault():
+    from noor_registry.knowledge import certificate_claims
+    vault = [{"title": "ISO 9001:2015", "valid_until": "2028-01-01"},
+             {"title": "ISO 45001 السلامة", "valid_until": "2027-01-10"}]
+    text = "الشركة حاصلة على ISO 9001 وISO 45001 وISO 14001."
+    out = {c["name"]: c["status"] for c in certificate_claims(text, vault, "2027-02-15T10:00:00+03:00")}
+    assert out == {"ISO 9001": "backed", "ISO 14001": "missing", "ISO 45001": "expires"}
+    assert certificate_claims("منهجية التنفيذ", vault, None) == []

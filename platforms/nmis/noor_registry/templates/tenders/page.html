@@ -324,6 +324,13 @@
     </form>
     {% endif %}
     <p><a href="{{ url_for('knowledge.final_report', tender_id=tender.tender_id) }}">افتح التقرير النهائي بهيكل دستور JoUReady</a> <span class="hint">الحكم العام، والدرجة الموزونة، وتنبيهات الاستبعاد، وكل سجل بحكمه.</span></p>
+    {% if claims %}
+    <h3 class="mt">الشهادات المذكورة في العرض</h3>
+    <ul class="plain-list">{% for c in claims %}<li><strong class="ltr">{{ c.name }}</strong>
+      {% if c.status == 'backed' %}<span class="ready-ok">✓</span> <span class="muted">{{ c.doc }}</span>
+      {% elif c.status == 'expires' %}<span class="ready-no">✗</span> المستند في الخزنة بينتهي قبل الإغلاق <span class="muted">({{ c.doc }})</span>
+      {% else %}<span class="ready-no">✗</span> مفيش مستند ليها في الخزنة. ارفع الشهادة أو شيل الإشارة ليها من العرض.{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
     {% if readiness %}{% set ready_n = readiness | selectattr('ok') | list | length %}
     <h3 class="mt">جاهزية التقديم: {{ ready_n }} من {{ readiness | length }}</h3>
     <ul class="plain-list">{% for c in readiness %}<li>{% if c.ok %}<span class="ready-ok" aria-label="تمام">✓</span> {{ c.label }}{% else %}<span class="ready-no" aria-label="ناقص">✗</span> {{ c.label }} <span class="muted">· {{ c.left }}</span>{% endif %}</li>{% endfor %}</ul>

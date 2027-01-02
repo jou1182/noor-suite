@@ -87,6 +87,10 @@ def test_single_thread_end_to_end(thread_env, client_for):
     assert report["approval_state"] == "proposed" and report["seal_artifact_id"]
     gaps = query(app, "SELECT * FROM gap_proposals WHERE tender_id=? ORDER BY criterion_id", (tender_id,))
     assert [g["criterion_id"] for g in gaps] == ["ACT-01", "SBC-01"]
+    # Readiness: reviewed, but the review has gaps and the built proposal still carries team notes.
+    page = pm.get(f"/tenders/{tender_id}").get_data(as_text=True)
+    assert "جاهزية التقديم:" in page and "آخر إصدار (1) اتراجع بـ JoUReady" in page
+    assert "ثغرة مفتوحة." in page and "ملاحظة: الأقسام دي محتاجة تتكتب" in page
 
     # W5 two decisions per gap → tasks
     ra = client_for("ra")

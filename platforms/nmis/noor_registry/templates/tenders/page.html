@@ -323,6 +323,11 @@
     </form>
     {% endif %}
     <p><a href="{{ url_for('knowledge.final_report', tender_id=tender.tender_id) }}">افتح التقرير النهائي بهيكل دستور JoUReady</a> <span class="hint">الحكم العام، والدرجة الموزونة، وتنبيهات الاستبعاد، وكل سجل بحكمه.</span></p>
+    {% if readiness %}{% set ready_n = readiness | selectattr('ok') | list | length %}
+    <h3 class="mt">جاهزية التقديم: {{ ready_n }} من {{ readiness | length }}</h3>
+    <ul class="plain-list">{% for c in readiness %}<li>{% if c.ok %}<span class="ready-ok" aria-label="تمام">✓</span> {{ c.label }}{% else %}<span class="ready-no" aria-label="ناقص">✗</span> {{ c.label }} <span class="muted">· {{ c.left }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% if ready_n == readiness | length %}<p class="hint">كل الفحوص عدّت. نزّل «نسخة للتقديم» من آخر إصدار، وراجعها بعينك قبل الرفع على اعتماد.</p>{% endif %}
+    {% endif %}
     <p><a href="{{ url_for('knowledge.fix_pack', tender_id=tender.tender_id) }}">افتح حزمة الإغلاق قبل التقديم</a> <span class="hint">كل المفتوح في مكان واحد، وبدائل السير، ومصفوفة الامتثال.</span></p>
     {% if consistency %}
     <h3 class="mt">فحص التناسق على الإصدار {{ consistency.version }}</h3>

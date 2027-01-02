@@ -141,6 +141,7 @@ def tender_page(tender_id):
                              "late": sum(t["status"] == "open" and (t["due_at"] or "9") < now
                                          for t in context["tasks"])}
     context["now"] = now
+    context["readiness"] = _readiness(conn, tender_id, context)
     if not context["activity_codes_text"] and context.get("plan_codes"):
         # Nothing chosen and the booklet suggested nothing: start from the codes registry for the project type.
         context["activity_codes_text"] = ",".join(context["plan_codes"])
@@ -170,6 +171,35 @@ def _matrix(tender_id):
         out["staffing"] = knowledge.staffing_match(regs, cvs)
         out["coverage"] = knowledge.criteria_coverage(regs["criteria"], _proposal_text(tender_id))
     return out
+
+
+def _readiness(conn, tender_id: str, context: dict) -> list[dict]:
+    """Before submission: each check, whether it passes, and what is left. Reads only what the page has."""
+    from .views_build import TEAM_NOTE
+    versions = list(context.get("versions") or [])
+    latest = max((v["version"] for v in versions), default=None)
+    review = conn.execute("SELECT report_id FROM review_reports WHERE tender_id = ? AND proposal_version = ?"
+                          " ORDER BY rowid DESC LIMIT 1", (tender_id, latest)).fetchone() if latest else None
+    gaps = conn.execute("SELECT COUNT(*) FROM findings WHERE report_id = ? AND result != 'match'",
+                        (review["report_id"],)).fetchone()[0] if review else None
+    notes = (_proposal_text(tender_id) or "").count(TEAM_NOTE) if latest else 0
+    open_tasks = sum(t["status"] == "open" for t in context.get("tasks") or [])
+    assets = context.get("assets") or {}
+    held = len(assets.get("missing") or []) + len(assets.get("expiring") or [])
+    return [
+        {"ok": latest is not None, "label": "فيه إصدار من العرض الفني",
+         "left": "ابنِ العرض بـ ATPAS أو ارفع عرض الفريق."},
+        {"ok": review is not None, "label": f"آخر إصدار ({latest or '—'}) اتراجع بـ JoUReady",
+         "left": "شغّل المراجعة على آخر إصدار."},
+        {"ok": gaps == 0, "label": "مفيش ثغرات مفتوحة في آخر مراجعة",
+         "left": f"{gaps} ثغرة مفتوحة." if gaps else "لسه مفيش مراجعة على آخر إصدار."},
+        {"ok": latest is not None and notes == 0, "label": "مفيش ملاحظات للفريق في آخر إصدار",
+         "left": f"{notes} ملاحظة: الأقسام دي محتاجة تتكتب، أو نزّل «نسخة للتقديم»." if notes else
+         "لسه مفيش إصدار."},
+        {"ok": open_tasks == 0, "label": "مهام الفريق كلها اتقفلت", "left": f"{open_tasks} مهمة مفتوحة."},
+        {"ok": held == 0, "label": "مستندات الشركة كاملة وسارية لحد الإغلاق",
+         "left": f"{held} مستند ناقص أو بينتهي قبل الإغلاق."},
+    ]
 
 
 def _review_progress(conn, tender_id: str) -> dict:

@@ -142,3 +142,49 @@ def upload_proposal(tender_id):
         return conflict(exc)
     flash(f"اترفع العرض كإصدار {version}، وجاهز للمراجعة وفحص التناسق.", "info")
     return redirect(url_for("tenders.tender_page", tender_id=tender_id) + "#build")
+
+
+TEAM_NOTE = "ملاحظة للفريق (تُحذف قبل التقديم)"
+
+
+def without_team_notes(data: bytes) -> bytes:
+    """The proposal with every team-note paragraph removed: the copy to submit."""
+    import io
+
+    from docx import Document
+    doc = Document(io.BytesIO(data))
+    for par in list(doc.paragraphs):
+        if par.text.startswith(TEAM_NOTE):
+            par._p.getparent().remove(par._p)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+@bp.get("/tenders/<tender_id>/proposal/<int:version>.docx")
+@login_required
+def proposal_docx(tender_id, version):
+    """A proposal version as Word. ``?clean=1`` drops the team notes, for the copy to submit."""
+    from flask import Response
+
+    from .artifacts import StoreError
+    check_tender_id(tender_id)
+    try:
+        authorize(db(), user(), tender_id, "view")
+    except AuthzError as exc:
+        return refused(exc)
+    row = db().execute("SELECT sha256 FROM proposal_versions WHERE tender_id = ? AND version = ?",
+                       (tender_id, version)).fetchone()
+    if row is None:
+        return message("الإصدار ده مش موجود.", 404)
+    try:
+        data = store(current_app.config["NOOR_CONFIG"]).read_bytes(row["sha256"])
+    except (StoreError, OSError):
+        return message("ملف الإصدار مش موجود في المخزن.", 404)
+    clean = request.args.get("clean") == "1"
+    if clean:
+        data = without_team_notes(data)
+    name = f"{tender_id}-v{version}{'-للتقديم' if clean else ''}.docx"
+    from urllib.parse import quote
+    return Response(data, mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})

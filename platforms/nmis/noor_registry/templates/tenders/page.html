@@ -178,7 +178,8 @@
   <section class="panel stage-section" id="build" aria-labelledby="versions-h">
     <div class="panel-head"><h2 id="versions-h">العرض الفني</h2><span class="muted">ATPAS · ملف Word عربي بخط Tajawal</span></div>
     {% if versions %}
-    <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong>{% if '"uploaded"' in v.activity_codes %}<span class="chip">مرفوع من الفريق</span>{% else %}<span class="chip">مبني بـ ATPAS</span>{% endif %}<span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span></li>{% endfor %}</ul>
+    <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong>{% if '"uploaded"' in v.activity_codes %}<span class="chip">مرفوع من الفريق</span>{% else %}<span class="chip">مبني بـ ATPAS</span>{% endif %}<span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span>
+      <span class="next-step"><a href="{{ url_for('build.proposal_docx', tender_id=tender.tender_id, version=v.version) }}">نزّل للتعديل</a>{% if '"uploaded"' not in v.activity_codes %} · <a href="{{ url_for('build.proposal_docx', tender_id=tender.tender_id, version=v.version, clean=1) }}">نسخة للتقديم من غير ملاحظات الفريق</a>{% endif %}</span></li>{% endfor %}</ul>
     {% else %}<p class="muted">لسه مفيش إصدار من العرض. ابنيه بـ ATPAS من النموذج تحت، أو ارفع العرض اللي الفريق كتبه في Word.</p>{% endif %}
     {% if plan %}
     <details open><summary><strong>خطة الأنشطة من سجل الأكواد ({{ plan | length }} نشاط)</strong></summary>

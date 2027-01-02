@@ -5,6 +5,7 @@ radar candidate (exchange) → NMIS import → accept + template tasks → ATPAS
 findings → approver turns gaps into tasks. Every child process runs with the network guard.
 """
 
+import io
 import json
 import shutil
 from pathlib import Path
@@ -70,6 +71,14 @@ def test_single_thread_end_to_end(thread_env, client_for):
     version = query(app, "SELECT * FROM proposal_versions WHERE tender_id=?", (tender_id,))[0]
     assert version["status"] == "built" and json.loads(version["rejected_activities"]) == [
         {"code": "004", "reason": "content_not_licensed"}]
+    # Download: the editable copy keeps the team notes; the copy to submit has none.
+    from docx import Document as _D
+    full = _D(io.BytesIO(pm.get(f"/tenders/{tender_id}/proposal/1.docx").data))
+    clean = _D(io.BytesIO(pm.get(f"/tenders/{tender_id}/proposal/1.docx?clean=1").data))
+    note = "ملاحظة للفريق (تُحذف قبل التقديم)"
+    assert any(p.text.startswith(note) for p in full.paragraphs)
+    assert not any(note in p.text for p in clean.paragraphs) and len(clean.paragraphs) < len(full.paragraphs)
+    assert pm.get(f"/tenders/{tender_id}/proposal/9.docx").status_code == 404
 
     # W4 JoUReady review
     response = post(pm, f"/tenders/{tender_id}/review", rfp_name="rfp.docx")

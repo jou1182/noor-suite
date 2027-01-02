@@ -187,4 +187,5 @@ def proposal_docx(tender_id, version):
     name = f"{tender_id}-v{version}{'-للتقديم' if clean else ''}.docx"
     from urllib.parse import quote
     return Response(data, mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+                    headers={"Content-Disposition": f"attachment; filename=\"{tender_id}-v{version}"
+                                                    f"{'-submit' if clean else ''}.docx\"; filename*=UTF-8''{quote(name)}"})

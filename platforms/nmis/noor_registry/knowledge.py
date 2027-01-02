@@ -768,9 +768,25 @@ def portfolio(registry_conn, kb, data_dir) -> dict:
             "rate": round(100 * len(won) / len(decided)) if decided else None,
             "by_type": dict(sorted(by_type.items(), key=lambda kv: -kv[1]["tenders"])),
             "rivals": rivals.most_common(5), "avg_rank": round(sum(ranks) / len(ranks), 1) if ranks else None,
-            "weakest": weakest,
+            "weakest": weakest, "review_gaps": review_gaps(registry_conn),
             "lessons": [{"tender_id": o["tender_id"], "result": o["result"], "lesson": o["lesson"]}
                         for o in outcomes if o.get("lesson")][-6:][::-1]}
+
+
+REVIEW_CHECKS = {"SBC-01": "إحالات كود البناء السعودي", "ACT-01": "أقسام الأنشطة المطلوبة",
+                 "STD-01": "المواصفات الدولية اللي الكراسة بتسميها", "DUR-01": "مدة التنفيذ"}
+
+
+def review_gaps(registry_conn) -> list[dict]:
+    """Which JoUReady checks our proposals fail most, over each tender's latest review: the pattern to
+    fix in the ATPAS library or the team's checklist, not tender by tender."""
+    rows = registry_conn.execute(
+        "SELECT f.criterion_id, COUNT(*) AS gaps, COUNT(DISTINCT r.tender_id) AS tenders FROM findings f"
+        " JOIN review_reports r ON r.report_id = f.report_id"
+        " WHERE f.result = 'mismatch' AND r.proposal_version = (SELECT MAX(proposal_version) FROM review_reports"
+        " WHERE tender_id = r.tender_id) GROUP BY f.criterion_id ORDER BY tenders DESC, gaps DESC").fetchall()
+    return [{"check": r["criterion_id"], "label": REVIEW_CHECKS.get(r["criterion_id"], r["criterion_id"]),
+             "gaps": r["gaps"], "tenders": r["tenders"]} for r in rows]
 
 
 def criteria_coverage(criteria: list[dict], proposal_text: str | None) -> dict[str, dict]:

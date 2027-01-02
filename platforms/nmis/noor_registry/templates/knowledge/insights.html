@@ -30,6 +30,17 @@
   {% else %}<p class="muted">لسه مفيش درجات متسجلة على معايير. بتتسجل من مصفوفة التقييم في صفحة المنافسة.</p>{% endif %}
 </section>
 
+<section class="panel" aria-labelledby="gaps-h">
+  <div class="panel-head"><h2 id="gaps-h">أكتر ثغرات بتتكرر في عروضنا</h2><span class="muted">من آخر مراجعة JoUReady لكل منافسة</span></div>
+  {% if p.review_gaps %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">الفحص</th><th scope="col">في كام منافسة</th><th scope="col">عدد الثغرات</th></tr></thead>
+    <tbody>{% for g in p.review_gaps %}<tr><td>{{ g.label }} <span class="muted ltr">{{ g.check }}</span></td><td>{{ g.tenders }}</td><td>{{ g.gaps }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="hint">الثغرة اللي بتتكرر في أكتر من منافسة مكان إصلاحها في قوالب مكتبة ATPAS أو قائمة مراجعة الفريق، مش منافسة منافسة.</p>
+  {% else %}<p class="muted">لسه مفيش مراجعات فيها ثغرات. بتظهر بعد أول مراجعة JoUReady على عرض.</p>{% endif %}
+</section>
+
 <div class="grid-2">
 <section class="panel" aria-labelledby="type-h">
   <h2 id="type-h">حسب نوع المشروع</h2>

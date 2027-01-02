@@ -225,6 +225,7 @@ def test_whole_tender_to_final_report(thread_env, client_for):
     insights = pm.get("/insights").get_data(as_text=True)
     assert "مؤشرات الفوز والخسارة" in insights and "100%" in insights and "منهجية واضحة" in insights
     assert "فين بنخسر درجات" in insights and "75 من 100" in insights
+    assert "أكتر ثغرات بتتكرر في عروضنا" in insights
 
 
 def test_team_word_proposal_reviewed_end_to_end(thread_env, client_for):

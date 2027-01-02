@@ -308,3 +308,22 @@ def test_clarification_asks_for_a_missing_period_once():
     qs = clarification_questions(conn, "NT-1", {"result": {"sbc_refs": ["301"], "dates": []}},
                                  {**regs, "period": "12 شهرًا"})
     assert not any("مدة" in q for q in qs)
+
+
+def test_review_gaps_count_each_tenders_latest_review_only():
+    import sqlite3
+
+    from noor_registry.knowledge import review_gaps
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        "CREATE TABLE review_reports (report_id TEXT, tender_id TEXT, proposal_version INTEGER);"
+        "CREATE TABLE findings (report_id TEXT, criterion_id TEXT, result TEXT);"
+        "INSERT INTO review_reports VALUES ('A1','T1',1),('A2','T1',2),('B1','T2',1);"
+        "INSERT INTO findings VALUES ('A1','SBC-01','mismatch'),('A1','STD-01','mismatch'),"
+        "('A2','STD-01','mismatch'),('A2','STD-01','mismatch'),('A2','SBC-01','match'),"
+        "('B1','STD-01','mismatch'),('B1','DUR-01','mismatch');")
+    out = review_gaps(conn)
+    # T1's first review (SBC-01 gap) was superseded by version 2, where SBC-01 matches.
+    assert [(g["check"], g["tenders"], g["gaps"]) for g in out] == [("STD-01", 2, 3), ("DUR-01", 1, 1)]
+    assert out[0]["label"] == "المواصفات الدولية اللي الكراسة بتسميها"

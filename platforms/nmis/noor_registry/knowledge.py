@@ -546,9 +546,15 @@ LEAD_MIN_YEARS = 10      # the owner's D-42: leadership roles need at least 10 y
 YEARS = re.compile(r"(\d{1,2})\s*(?:سنه|سنوات|سنين|عام|اعوام|\+?\s*years?|yrs?|y\b)", re.I)
 
 
+# Words that contain a role stem but name an activity, not a person: «مراقبة الجودة» is monitoring.
+NOT_A_ROLE = ("مراقبه",)
+
+
 def _roles_in(text: str) -> set[str]:
     from .booklet import normalize
     t = normalize(text).lower()
+    for word in NOT_A_ROLE:
+        t = t.replace(word, " ")
     return {role for role, stems in ROLE_STEMS.items() if any(normalize(s).lower() in t for s in stems)}
 
 

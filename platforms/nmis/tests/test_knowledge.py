@@ -374,3 +374,9 @@ def test_fix_pack_lists_certificates_the_proposal_cannot_back():
     whats = [b["what"] for b in pack["board"]]
     assert "العرض بيذكر ISO 14001 ومفيش شهادة ليها في الخزنة" in whats
     assert "شهادة ISO 45001 بتنتهي قبل الإغلاق" in whats and not any("9001" in w for w in whats)
+
+
+def test_monitoring_is_not_an_inspector_role():
+    from noor_registry.knowledge import _roles_in
+    assert _roles_in("ضبط ومراقبة الجودة") == set()
+    assert _roles_in("مراقب موقع بخبرة 8 سنوات") == {"مراقب"}

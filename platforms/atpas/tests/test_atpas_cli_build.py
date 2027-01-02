@@ -28,6 +28,9 @@ def test_build_writes_rtl_tajawal_noor_document(tmp_path):
     doc = Document(result["docx"])
     text = "\n".join(p.text for p in doc.paragraphs)
     assert "شركة النور للمقاولات" in text and "[001]" in text and "[003]" in text
+    # Cover: the company and a plain closing date; our internal tender number only as a team note.
+    assert "2027-02-15" in text and "T10:00" not in text
+    assert "رقم المنافسة في المنظومة" not in text and "المرجع الداخلي" in text
     assert "محتوى غير مصرَّح" not in text
     xml = doc.element.xml
     assert "<w:bidi/>" in xml and 'w:cs="Tajawal"' in xml

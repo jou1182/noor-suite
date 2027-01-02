@@ -291,12 +291,15 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
                 _rtl(cell.paragraphs[0], font)
         return t
 
-    para(profile["system_name"], size=14, color=primary)
+    # The cover is the client's first page: the company, not the tool; Etimad's number, not ours.
+    para(profile["company_name"], size=14, color=primary)
     para(f"العرض الفني: {tender['title']}", size=20, bold=True, color=primary)
     para(f"الجهة: {tender['issuing_entity']}")
-    para(f"رقم المنافسة في المنظومة: {tender['tender_id']}")
-    para(f"موعد الإغلاق: {tender['closing_at']}")
+    if tender.get("etimad_ref"):
+        para(f"رقم المنافسة في منصة اعتماد: {tender['etimad_ref']}")
+    para(f"موعد الإغلاق: {str(tender['closing_at'])[:10]}")
     para(f"مقدَّم من: {profile['company_name']} — الإصدار {version}")
+    note(f"المرجع الداخلي في {profile['system_name']}: {tender['tender_id']}.")
     doc.add_page_break()
     if context:
         _laid_out(doc, context, accepted, library, para, heading, table,
@@ -310,11 +313,11 @@ def build(*, tender: dict, library: dict, profile: dict, out_dir: Path, version:
             para(f"[{code}] {library[code]['title']}", size=16, bold=True, color=primary)
             for text in library[code]["paragraphs"]:
                 para(text)
-    if rejected:
-        doc.add_page_break()
-        para("أنشطة لم تُضمَّن", size=14, bold=True, color=primary)
+    if rejected:   # which codes were left out, and why, is for the team; the record keeps the codes
+        reasons = {"content_not_licensed": "محتواه غير مرخّص في مكتبة الشركة",
+                   "unknown_code": "الكود غير موجود في المكتبة"}
         for item in rejected:
-            para(f"{item['code']}: {item['reason']}")
+            note(f"النشاط {item['code']} لم يُضمَّن: {reasons.get(item['reason'], item['reason'])}.")
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

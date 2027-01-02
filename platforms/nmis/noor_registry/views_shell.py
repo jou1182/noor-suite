@@ -46,7 +46,8 @@ def home():
 
 
 def _upcoming(conn, days: int = 14) -> list[dict]:
-    """Closing dates and booklet inquiry deadlines in the next ``days`` days, nearest first."""
+    """Closing dates and booklet inquiry deadlines in the next ``days`` days, and company documents that
+    expire within 30 days, nearest first."""
     from datetime import date, timedelta
 
     from .views_knowledge import saved_registers
@@ -61,9 +62,19 @@ def _upcoming(conn, days: int = 14) -> list[dict]:
         if today.isoformat() <= inquiry <= horizon:
             out.append({"date": inquiry, "what": "آخر موعد للاستفسارات", "tender_id": t["tender_id"],
                         "title": t["title"]})
+    # Company documents that expire within a month: renewing a certificate takes longer than two weeks.
+    from flask import current_app
+
+    from . import knowledge
+    doc_horizon = (today + timedelta(days=30)).isoformat()
+    with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+        for e in kb.execute("SELECT title, valid_until FROM evidence WHERE valid_until IS NOT NULL"
+                            " AND valid_until >= ? AND valid_until <= ?", (today.isoformat(), doc_horizon)):
+            out.append({"date": e["valid_until"][:10], "what": "ينتهي مستند الشركة", "tender_id": None,
+                        "title": e["title"]})
     for item in out:
         item["days"] = (date.fromisoformat(item["date"]) - today).days
-    return sorted(out, key=lambda x: x["date"])[:8]
+    return sorted(out, key=lambda x: x["date"])[:10]
 
 
 @bp.get("/platform/<platform_id>")

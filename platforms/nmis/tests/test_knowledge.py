@@ -291,6 +291,10 @@ def test_empty_vault_offers_marked_sample_assets_once(nmis_app, client_for):
     page = pm.get("/library").get_data(as_text=True)
     assert "شهادة الزكاة والدخل (عينة)" in page and "تجريبي" in page and "منتهي" in page
     assert "حط مستندات عينة" not in page
+    # Home: the chamber certificate (25 days out) shows; the expired one and the 40-day one do not.
+    home = pm.get("/").get_data(as_text=True)
+    assert "ينتهي مستند الشركة" in home and "شهادة الغرفة التجارية (عينة)" in home
+    assert "شهادة الزكاة والدخل (عينة)" not in home and "التأمينات الاجتماعية (عينة)" not in home
     assert post(pm, "/library/sample").status_code == 409
 
 

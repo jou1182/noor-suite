@@ -62,11 +62,11 @@
 
 {% if upcoming %}
 <section class="panel" aria-labelledby="soon-h">
-  <div class="panel-head"><h2 id="soon-h">مواعيد الأسبوعين الجايين</h2><span class="muted">الإغلاق وآخر موعد للاستفسارات، الأقرب الأول</span></div>
+  <div class="panel-head"><h2 id="soon-h">مواعيد الأسبوعين الجايين</h2><span class="muted">الإغلاق وآخر موعد للاستفسارات، ومستندات الشركة اللي بتنتهي خلال شهر</span></div>
   <ul class="plain-list">{% for u in upcoming %}
     <li><span class="chip{% if u.days <= 3 %} chip-deadline{% endif %}">{% if u.days == 0 %}النهارده{% elif u.days == 1 %}بكرة{% else %}بعد {{ u.days }} يوم{% endif %}</span>
       <strong>{{ u.what }}</strong>
-      <a href="{{ url_for('tenders.tender_page', tender_id=u.tender_id) }}">{{ u.title }}</a>
+      {% if u.tender_id %}<a href="{{ url_for('tenders.tender_page', tender_id=u.tender_id) }}">{{ u.title }}</a>{% else %}<a href="{{ url_for('knowledge.library') }}#evidence">{{ u.title }}</a>{% endif %}
       <span class="muted ltr">{{ u.date }}</span></li>
   {% endfor %}</ul>
 </section>

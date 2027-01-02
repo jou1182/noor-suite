@@ -634,7 +634,7 @@ PLAN_SKELETONS = {
 
 def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: list, consistency: dict | None,
              assets: dict, findings: list[dict], outline: list[dict] | None,
-             coverage: dict | None = None) -> dict:
+             coverage: dict | None = None, claims: list[dict] | None = None) -> dict:
     """Everything left to close before submission, in one list, each with the next step.
 
     The owner's D-51 closing pack: a closing board, up to three CV alternatives for each weak role,
@@ -651,6 +651,12 @@ def fix_pack(sheet: dict | None, regs: dict | None, staffing: list[dict], cvs: l
         board.append({"prio": 1, "what": f"مستند نظامي ناقص: {e}", "next": "ارفعه في الخزنة."})
     for e in assets.get("expiring", []):
         board.append({"prio": 2, "what": f"{e['title']} بينتهي {e['valid_until']} قبل الإغلاق", "next": "جدّده أو جهّز البديل."})
+    for c in claims or []:
+        if c["status"] == "missing":
+            board.append({"prio": 1, "what": f"العرض بيذكر {c['name']} ومفيش شهادة ليها في الخزنة",
+                          "next": "ارفع الشهادة، أو شيل الإشارة ليها من العرض."})
+        elif c["status"] == "expires":
+            board.append({"prio": 2, "what": f"شهادة {c['name']} بتنتهي قبل الإغلاق", "next": "جدّدها قبل التقديم."})
     for r in (sheet or {}).get("recover_first", []):
         board.append({"prio": 2, "what": f"{r['id']} {r['name'][:100]}: {r['at_risk']:g} درجة معرّضة",
                       "next": "قوّي الدليل في القسم اللي بيرد عليه."})

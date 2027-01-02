@@ -141,12 +141,7 @@ def tender_page(tender_id):
                              "late": sum(t["status"] == "open" and (t["due_at"] or "9") < now
                                          for t in context["tasks"])}
     context["now"] = now
-    from flask import current_app
-
-    from . import knowledge
-    with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
-        evidence = [dict(r) for r in kb.execute("SELECT title, valid_until FROM evidence")]
-    context["claims"] = knowledge.certificate_claims(_proposal_text(tender_id), evidence, row["closing_at"])
+    context["claims"] = (context.get("matrix") or {}).get("claims") or []
     context["readiness"] = _readiness(conn, tender_id, context)
     if not context["activity_codes_text"] and context.get("plan_codes"):
         # Nothing chosen and the booklet suggested nothing: start from the codes registry for the project type.
@@ -176,6 +171,12 @@ def _matrix(tender_id):
             cvs = [dict(r) for r in kb.execute("SELECT * FROM evidence WHERE kind = 'cv'")]
         out["staffing"] = knowledge.staffing_match(regs, cvs)
         out["coverage"] = knowledge.criteria_coverage(regs["criteria"], _proposal_text(tender_id))
+    # Certificates the proposal claims, with or without booklet registers.
+    with knowledge.open_kb(current_app.config["NOOR_CONFIG"].data_dir) as kb:
+        evidence = [dict(r) for r in kb.execute("SELECT title, valid_until FROM evidence")]
+    closing = db().execute("SELECT closing_at FROM tenders WHERE tender_id = ?", (tender_id,)).fetchone()
+    out["claims"] = knowledge.certificate_claims(_proposal_text(tender_id), evidence,
+                                                 closing["closing_at"] if closing else None)
     return out
 
 

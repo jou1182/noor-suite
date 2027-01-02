@@ -360,3 +360,14 @@ def test_certificate_claims_against_the_vault():
     out = {c["name"]: c["status"] for c in certificate_claims(text, vault, "2027-02-15T10:00:00+03:00")}
     assert out == {"ISO 9001": "backed", "ISO 14001": "missing", "ISO 45001": "expires"}
     assert certificate_claims("منهجية التنفيذ", vault, None) == []
+
+
+def test_fix_pack_lists_certificates_the_proposal_cannot_back():
+    from noor_registry.knowledge import fix_pack
+    claims = [{"name": "ISO 14001", "status": "missing", "doc": None},
+              {"name": "ISO 45001", "status": "expires", "doc": "ISO 45001"},
+              {"name": "ISO 9001", "status": "backed", "doc": "ISO 9001"}]
+    pack = fix_pack(None, None, [], [], None, {"missing": [], "expiring": []}, [], None, None, claims)
+    whats = [b["what"] for b in pack["board"]]
+    assert "العرض بيذكر ISO 14001 ومفيش شهادة ليها في الخزنة" in whats
+    assert "شهادة ISO 45001 بتنتهي قبل الإغلاق" in whats and not any("9001" in w for w in whats)

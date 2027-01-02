@@ -94,7 +94,8 @@
     {% endif %}
     <h3 class="mt">أسئلة استيضاح مقترحة للجهة</h3>
     {% if questions %}<ol>{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ol>
-    <p class="hint">ابعتها قبل آخر موعد للاستفسارات على اعتماد. مسودة، وانت اللي بتقرر. <a href="{{ url_for('knowledge.rfi_csv', tender_id=tender.tender_id) }}">نزّلها ملف Excel (CSV)</a></p>
+    {% set inq = (matrix.regs or {}).get('inquiry_deadline') if matrix else none %}
+    <p class="hint">{% if inq %}آخر موعد للاستفسارات في الكراسة: <strong class="ltr">{{ inq }}</strong>{% if inq < now[:10] %} <strong>(فات)</strong>{% endif %}. ابعتها قبله على اعتماد{% else %}ابعتها قبل آخر موعد للاستفسارات على اعتماد{% endif %}. مسودة، وانت اللي بتقرر. <a href="{{ url_for('knowledge.rfi_csv', tender_id=tender.tender_id) }}">نزّلها ملف Excel (CSV)</a></p>
     {% else %}<p class="muted">مفيش أسئلة لسه. بتظهر بعد تحليل الكراسة، من اللي الكراسة نفسها سايباه مش واضح. ثغرات عرضنا بتروح لحزمة الإغلاق والفريق، مش للجهة.</p>{% endif %}
   </section>
 

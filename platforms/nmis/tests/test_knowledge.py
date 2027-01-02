@@ -200,7 +200,11 @@ def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
     assert pm.get(f"/tenders/{tid}/report").status_code == 409
     folder = Path(nmis_app.config.data_dir) / "registers"
     folder.mkdir(exist_ok=True)
+    regs["inquiry_deadline"] = "2027-01-20"
     (folder / f"{tid}.json").write_text(json.dumps(regs, ensure_ascii=False), encoding="utf-8")
+    ics = pm.get(f"/tenders/{tid}/calendar.ics").get_data(as_text=True)
+    assert "آخر موعد للاستفسارات" in ics and "20270120T060000Z" in ics
+    assert "آخر موعد للاستفسارات في الكراسة" in pm.get(f"/tenders/{tid}").get_data(as_text=True)
     page = pm.get(f"/tenders/{tid}/report").get_data(as_text=True)
     assert "الملخص التنفيذي" in page
     tender_page = pm.get(f"/tenders/{tid}")
@@ -327,3 +331,11 @@ def test_review_gaps_count_each_tenders_latest_review_only():
     # T1's first review (SBC-01 gap) was superseded by version 2, where SBC-01 matches.
     assert [(g["check"], g["tenders"], g["gaps"]) for g in out] == [("STD-01", 2, 3), ("DUR-01", 1, 1)]
     assert out[0]["label"] == "المواصفات الدولية اللي الكراسة بتسميها"
+
+
+def test_booklet_inquiry_deadline_gregorian_only():
+    from noor_registry.booklet import inquiry_deadline_of
+    assert inquiry_deadline_of("آخر موعد لتلقي الاستفسارات: ٢٠/٠١/٢٠٢٧") == "2027-01-20"
+    assert inquiry_deadline_of("اخر يوم للاستفسارات 2027-1-5") == "2027-01-05"
+    assert inquiry_deadline_of("آخر موعد لتقديم العروض 2027-02-15") is None
+    assert inquiry_deadline_of("آخر موعد للاستفسارات 1448-07-10") is None   # Hijri

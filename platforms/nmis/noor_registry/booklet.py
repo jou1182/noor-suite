@@ -43,6 +43,28 @@ PERIOD = re.compile(r"(?:مد[ةه]\s+(?:ال)?(?:تنفيذ|مشروع|عقد|�
                     r"\(?\s*(\d{1,4})\s*\)?\s*(شهر(?:اً|ًا|ا|ً)?|أشهر|اشهر|شهور|يوم(?:اً|ًا|ا|ً)?|أيام|ايام)")
 
 
+# The inquiry deadline: the last day to send clarification questions to the entity.
+INQUIRY = re.compile(r"(?:آخر|اخر)\s+(?:موعد|يوم|تاريخ)\s+(?:ل(?:تلقي|استلام|تقديم|إرسال|ارسال)\s+|لل|ل)?(?:ال)?(?:استفسارات|أسئلة|اسئلة)"
+                     r"[^\n|]{0,30}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})")
+
+
+def inquiry_deadline_of(text: str) -> str | None:
+    """The booklet's inquiry deadline as YYYY-MM-DD (Gregorian only), or None."""
+    m = INQUIRY.search(text.translate(ARABIC_DIGITS))
+    if not m:
+        return None
+    raw = m.group(1).replace("/", "-")
+    parts = raw.split("-")
+    y, mo, d = (parts if len(parts[0]) == 4 else parts[::-1])
+    if not 2000 <= int(y) <= 2100:   # a Hijri year (14xx) is not read as Gregorian
+        return None
+    try:
+        from datetime import date
+        return date(int(y), int(mo), int(d)).isoformat()
+    except ValueError:
+        return None
+
+
 def period_of(text: str) -> str | None:
     """The booklet's stated execution period in its own words ("12 شهرًا"), or None."""
     m = PERIOD.search(text.translate(ARABIC_DIGITS))
@@ -375,6 +397,7 @@ def registers(path: Path) -> dict:
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": boq, "notes": notes,
         "reminders": reminders, "codes": codes_named(text),
         "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None, "period": period_of(text),
+        "inquiry_deadline": inquiry_deadline_of(text),
         "split": f"{split.group(1)}/{split.group(2)}" if split else None, "weight_map": weight_map,
         "count_line": (f"إجمالي السجل: {len(reqs)} متطلب (M: {counts['M']} / S: {counts['S']} / D: {counts['D']})"
                        f" — {len(boq)} بند BOQ — {len(criteria)} معيار مرجّح + {len(gates)} شرط عبور"),
@@ -432,6 +455,7 @@ def _registers_pdf(path: Path) -> dict:
         "criteria": criteria, "gates": gates, "requirements": reqs, "boq": [], "notes": notes,
         "reminders": reminders, "codes": codes_named(text),
         "weight_total": total, "passing_mark": int(pm.group(1)) if pm else None, "period": period_of(text),
+        "inquiry_deadline": inquiry_deadline_of(text),
         "split": f"وزن السعر {fin.group(1)}% في التقييم المالي" if fin else None,
         "weight_map": ("تتركز " + f"{sum(c['weight'] for c in top):g}% في: "
                        + " و".join(f"{c['name'][:60]} ({c['weight']:g}%)" for c in top) + ".") if top else "",

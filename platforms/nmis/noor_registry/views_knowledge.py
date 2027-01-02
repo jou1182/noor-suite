@@ -493,6 +493,10 @@ def tender_calendar(tender_id):
     if closing:
         events.append((f"{tender_id}-closing", closing, f"إغلاق المنافسة: {row['title']}",
                        f"{row['issuing_entity'] or ''} {row['etimad_ref'] or ''}".strip()))
+    inquiry = (saved_registers(tender_id) or {}).get("inquiry_deadline")
+    if inquiry:
+        events.append((f"{tender_id}-inquiry", _ics_time(f"{inquiry}T09:00:00+03:00"),
+                       f"آخر موعد للاستفسارات: {row['title']}", "ابعت أسئلة الاستيضاح على اعتماد قبل الموعد ده."))
     for t in db().execute("SELECT t.*, u.display_name AS owner_name FROM tasks t"
                           " LEFT JOIN users u ON u.user_id = t.owner_user_id"
                           " WHERE t.tender_id = ? AND t.status = 'open'", (tender_id,)):

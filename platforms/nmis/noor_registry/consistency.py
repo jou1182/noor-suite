@@ -64,7 +64,10 @@ def check(booklet_text: str, proposal_text: str) -> list[dict]:
     nb, np_ = normalize(booklet_text), normalize(proposal_text)
     for city in CITIES:
         c = normalize(city)
-        if c in np_ and c not in nb:
+        # Whole word, with the usual attached prefixes (وبالرياض، للمدينه): a bare substring test read
+        # «الخبره» (expertise) as the city الخبر and «العلاقه» as العلا.
+        pat = re.compile(r"(?<!\w)(?:و|ف)?(?:ب|ك|ل)?" + re.escape(c) + r"(?!\w)")
+        if pat.search(np_) and not pat.search(nb):
             findings.append({"kind": "city", "severity": "high",
                              "text": f"العرض بيذكر «{city}» والكراسة مش بتذكرها؛ غالبًا منسوخة من عرض قديم.",
                              "where": _snippet(proposal_text, city) or _snippet(np_, c)})

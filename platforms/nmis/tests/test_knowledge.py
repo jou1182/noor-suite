@@ -130,6 +130,9 @@ def test_consistency_finds_duration_city_and_placeholder():
     kinds = {f["kind"] for f in check(booklet, proposal)}
     assert kinds == {"duration", "city", "placeholder"}
     assert check(booklet, "مدة تنفيذ المشروع 30 شهرا في المدينة المنورة") == []
+    # Whole words only: «الخبرة» is expertise, not the city الخبر; «العلاقة» is not العلا.
+    assert check(booklet, "الكوادر ذات الخبرة والعلاقة مع الجهة في المدينة المنورة") == []
+    assert [f["kind"] for f in check(booklet, "نفذنا مشروعًا مماثلًا بالرياض")] == ["city"]
 
 
 def test_rfi_csv_is_excel_safe(nmis_app, client_for):

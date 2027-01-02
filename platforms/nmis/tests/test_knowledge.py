@@ -205,6 +205,13 @@ def test_final_report_follows_the_constitution(tmp_path, nmis_app, client_for):
     ics = pm.get(f"/tenders/{tid}/calendar.ics").get_data(as_text=True)
     assert "آخر موعد للاستفسارات" in ics and "20270120T060000Z" in ics
     assert "آخر موعد للاستفسارات في الكراسة" in pm.get(f"/tenders/{tid}").get_data(as_text=True)
+    # Home: a deadline in the next two weeks shows with its countdown.
+    from datetime import date, timedelta
+    (folder / f"{tid}.json").write_text(json.dumps({**regs, "inquiry_deadline": (
+        date.today() + timedelta(days=3)).isoformat()}, ensure_ascii=False), encoding="utf-8")
+    home = pm.get("/").get_data(as_text=True)
+    assert "مواعيد الأسبوعين الجايين" in home and "بعد 3 يوم" in home
+    (folder / f"{tid}.json").write_text(json.dumps(regs, ensure_ascii=False), encoding="utf-8")
     page = pm.get(f"/tenders/{tid}/report").get_data(as_text=True)
     assert "الملخص التنفيذي" in page
     tender_page = pm.get(f"/tenders/{tid}")

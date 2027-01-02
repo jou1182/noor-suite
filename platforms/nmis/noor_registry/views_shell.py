@@ -39,10 +39,31 @@ def home():
         " JOIN tenders d ON d.tender_id = t.tender_id WHERE t.owner_user_id = ? AND t.status = 'open'"
         " ORDER BY t.due_at IS NULL, t.due_at LIMIT 10", (me.user_id if me else "",)).fetchall()
     return render_template("shell/home.html", platforms=_platforms(), active_id=None, my_tasks=mine,
-                           now=utc_now(),
+                           now=utc_now(), upcoming=_upcoming(conn),
                            stages=pipeline.STAGES, future=pipeline.FUTURE,
                            counts=pipeline.stage_counts(conn), count_label=pipeline.COUNT_LABEL,
                            tenders=pipeline.decorate(conn, rows))
+
+
+def _upcoming(conn, days: int = 14) -> list[dict]:
+    """Closing dates and booklet inquiry deadlines in the next ``days`` days, nearest first."""
+    from datetime import date, timedelta
+
+    from .views_knowledge import saved_registers
+    today = date.today()
+    horizon = (today + timedelta(days=days)).isoformat()
+    out = []
+    for t in conn.execute("SELECT tender_id, title, closing_at FROM tenders WHERE status != 'rejected'"):
+        closing = (t["closing_at"] or "")[:10]
+        if today.isoformat() <= closing <= horizon:
+            out.append({"date": closing, "what": "إغلاق المنافسة", "tender_id": t["tender_id"], "title": t["title"]})
+        inquiry = (saved_registers(t["tender_id"]) or {}).get("inquiry_deadline") or ""
+        if today.isoformat() <= inquiry <= horizon:
+            out.append({"date": inquiry, "what": "آخر موعد للاستفسارات", "tender_id": t["tender_id"],
+                        "title": t["title"]})
+    for item in out:
+        item["days"] = (date.fromisoformat(item["date"]) - today).days
+    return sorted(out, key=lambda x: x["date"])[:8]
 
 
 @bp.get("/platform/<platform_id>")

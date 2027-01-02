@@ -60,6 +60,18 @@
 </section>
 {% endif %}
 
+{% if upcoming %}
+<section class="panel" aria-labelledby="soon-h">
+  <div class="panel-head"><h2 id="soon-h">مواعيد الأسبوعين الجايين</h2><span class="muted">الإغلاق وآخر موعد للاستفسارات، الأقرب الأول</span></div>
+  <ul class="plain-list">{% for u in upcoming %}
+    <li><span class="chip{% if u.days <= 3 %} chip-deadline{% endif %}">{% if u.days == 0 %}النهارده{% elif u.days == 1 %}بكرة{% else %}بعد {{ u.days }} يوم{% endif %}</span>
+      <strong>{{ u.what }}</strong>
+      <a href="{{ url_for('tenders.tender_page', tender_id=u.tender_id) }}">{{ u.title }}</a>
+      <span class="muted ltr">{{ u.date }}</span></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
 <section class="panel" aria-labelledby="recent-h">
   <div class="panel-head">
     <h2 id="recent-h">آخر المنافسات</h2>

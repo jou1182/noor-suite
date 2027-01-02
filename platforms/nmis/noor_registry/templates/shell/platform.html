@@ -1,20 +1,98 @@
-{% extends "shell/layout.html" %}
-{% block title %}{{ selected.name.text_ar }} — {{ identity.system_name }}{% endblock %}
-{% block shell_content %}
-<section class="platform-page">
-  <p class="eyebrow">المنصات / {{ selected.name.text_ar }}</p>
-  <h1>{{ selected.name.text_ar }}</h1>
-  <div class="platform-facts">
-    <span class="state platform-state badge-{{ selected.state_label.shape }} token-{{ selected.state_label.color_token }}" aria-label="{{ selected.state_label.aria_label_ar }}">{{ selected.state_label.text_ar }}</span>
-    <span>مستوى النضج: {{ selected.status.maturity }}</span>
-    <span>وضع الذكاء الاصطناعي: {{ selected.provider_label.text_ar }}</span>
-    <span>{{ disclosures.fr010_label }}: {{ selected.fr010_text }}</span>
-    {% if selected.status.demo_gate != 'passed' %}<span>{{ disclosures.not_cleared }}</span>{% endif %}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_crew.html" import crew_list %}
+{% block title %}{{ stage.name }} — {{ identity.system_name }}{% endblock %}
+{% block crumb %}مسار العطاء / {{ stage.name }}{% endblock %}
+{% block content %}
+<ul class="stage-tabs" aria-label="المراحل">
+  {% for item in platforms %}<li><a class="platform-button" href="{{ url_for('shell.platform', platform_id=item.id) }}" {% if active_id == item.id %}aria-current="page"{% endif %}>{{ stages[loop.index0].name }} <span class="visually-hidden">{{ item.name.text_ar }}</span><span class="state platform-state badge-{{ item.state_label.shape }} token-{{ item.state_label.color_token }} visually-hidden" aria-label="الواجهة المستقلة: {{ item.state_label.aria_label_ar }}">{{ item.state_label.text_ar }}</span></a></li>{% endfor %}
+</ul>
+
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('home') }}">الرئيسية</a> / {{ stage.name }}</p>
+    <h1>{{ stage.name }} <span class="muted">· {{ stage.product }}</span></h1>
+    <p>{{ stage.does }}</p>
   </div>
-  {% if selected.status.demo_gate == 'passed' and selected.status.run_state == 'running' and selected.id != 'atpas' %}
-  <p><a href="{{ url_for('shell.enter_platform', platform_id=selected.id) }}">فتح المنصة</a></p>
-  {% else %}<div class="empty-frame" role="status">
-    <p>ستُفتح المنصة هنا بعد استلام لقطتها واجتياز شروط العرض</p>
-  </div>{% endif %}
+  {% if stage.id == 'radar' %}<a class="btn secondary" href="{{ url_for('radar.radar_list') }}">الرادار بالكامل</a>
+  {% elif stage.id == 'nmis' %}<a class="btn" href="{{ url_for('manual.manual_form') }}">منافسة جديدة يدويًا</a>{% endif %}
+</div>
+
+{% if crew %}
+<section class="panel" aria-labelledby="crew-h">
+  <div class="panel-head"><h2 id="crew-h">طاقم المرحلة</h2><span class="muted">كل وكيل ليه وظيفة، والقرار للبشر</span></div>
+  {{ crew_list(crew, ai) }}
+</section>
+{% endif %}
+
+{% if frame_src %}
+<section class="panel">
+  <iframe class="platform-frame" id="platform-frame" title="{{ selected.name.text_ar }}"
+          src="{{ frame_src }}" data-origin="{{ frame_origin }}"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
+          referrerpolicy="no-referrer"></iframe>
+  <script src="{{ url_for('static', filename='shell-frame.js') }}"></script>
+</section>
+{% endif %}
+
+{% if stage.id == 'radar' %}
+<section class="panel" aria-labelledby="radar-h">
+  <div class="panel-head"><h2 id="radar-h">منافسات مرصودة</h2><p>مرتبة بأقرب موعد إغلاق</p></div>
+  {% if not radar_configured %}
+  <div class="empty">قاعدة الرادار مش متوصلة على السيرفر ده.</div>
+  {% elif radar_rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المنافسة</th><th scope="col">الجهة</th><th scope="col">الإغلاق</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
+    <tbody>{% for r in radar_rows %}<tr>
+      <td>{{ r.title }}<span class="next-step ltr">{{ r.reference }}</span></td><td>{{ r.agency }}</td><td class="ltr">{{ r.deadline }}</td>
+      <td><form method="post" action="{{ url_for('radar.radar_send', reference=r.reference) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button type="submit" class="secondary">أضفها للسجل</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">مفيش منافسات نشطة في الرادار دلوقتي.</div>{% endif %}
+</section>
+{% endif %}
+
+{% if stage.id == 'atpas' %}
+<section class="panel" aria-labelledby="lib-h">
+  <div class="panel-head"><h2 id="lib-h">مكتبة الأنشطة</h2><p>المحتوى اللي العرض الفني بيتبني منه</p></div>
+  {% if library %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">الكود</th><th scope="col">النشاط</th><th scope="col">الفقرات</th><th scope="col">الترخيص</th></tr></thead>
+    <tbody>{% for a in library %}<tr><td class="ltr">{{ a.code }}</td><td>{{ a.title }}</td><td>{{ a.paragraphs }}</td>
+      <td>{% if a.licensed %}<span class="state state-approved">مسموح</span>{% else %}<span class="state state-rejected">غير مسموح</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">مكتبة الأنشطة مش متوصلة على السيرفر ده.</div>{% endif %}
+</section>
+{% endif %}
+
+{% if stage.id == 'jouready' %}
+<section class="panel" aria-labelledby="rep-h">
+  <div class="panel-head"><h2 id="rep-h">تقارير المراجعة</h2><p>كل تقرير مختوم ومربوط بنسخة العرض والكراسة</p></div>
+  {% if reports %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المنافسة</th><th scope="col">نسخة العرض</th><th scope="col">الثغرات</th><th scope="col">مستنية قرار</th></tr></thead>
+    <tbody>{% for r in reports %}<tr><td><a href="{{ url_for('tenders.tender_page', tender_id=r.tender_id) }}#review">{{ r.title }}</a><span class="next-step ltr">{{ r.report_id }}</span></td>
+      <td>{{ r.proposal_version }}</td><td>{{ r.gaps }}</td><td>{{ r.pending }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">لسه مفيش تقارير. ابنِ العرض الفني لمنافسة، وبعدها راجعه من صفحتها.</div>{% endif %}
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="t-h">
+  <div class="panel-head"><h2 id="t-h">المنافسات في المرحلة دي</h2><a href="{{ url_for('tenders.list_tenders') }}">كل المنافسات</a></div>
+  {% if tenders %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المنافسة</th><th scope="col">حالتها هنا</th><th scope="col">الإغلاق</th><th scope="col"><span class="visually-hidden">فتح</span></th></tr></thead>
+    <tbody>{% for t in tenders %}{% set st = t.progress.states[stage.id] %}<tr>
+      <td>{{ t.row.title }}<span class="next-step ltr">{{ t.row.tender_id }}</span></td>
+      <td><span class="chip {% if st == 'done' %}state-approved{% elif st == 'current' %}chip-deadline{% endif %}">{{ state_word[st] }}</span></td>
+      <td>{% if t.deadline %}<span class="chip chip-deadline{% if t.deadline.late %} late{% endif %}">{{ t.deadline.text }}</span>{% else %}—{% endif %}</td>
+      <td><a href="{{ url_for('tenders.tender_page', tender_id=t.row.tender_id) }}#{{ stage.anchor }}">افتح</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">لسه مفيش منافسات. ابدأ من الرادار.</div>{% endif %}
+  {% if not frame_src %}
+  <p class="note">المرحلة دي شغالة بمحركها جوه النور. الواجهة المستقلة للمنصة ستُفتح المنصة هنا بعد استلام لقطتها واجتياز شروط العرض ({{ disclosures.not_cleared }}، و{{ disclosures.fr010_label }}: {{ selected.fr010_text }}).</p>
+  {% endif %}
 </section>
 {% endblock %}

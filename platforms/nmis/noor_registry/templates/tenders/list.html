@@ -1,49 +1,37 @@
-{% extends "base.html" %} {% block title %}المنافسات — NMIS{% endblock %} {%
-block content %}
-<section>
-  <h1>المنافسات</h1>
+{% extends "base.html" %}
+{% block title %}المنافسات — {{ identity.system_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>المنافسات</h1>
+    <p>كل منافسة ومكانها في المسار، من الرصد لحد المراجعة.</p>
+  </div>
+  <div class="hero-actions">
+    <a class="btn" href="{{ url_for('radar.radar_list') }}">من الرادار</a>
+    <a class="btn secondary" href="{{ url_for('imports.import_form') }}">استيراد</a>
+    <a class="btn secondary" href="{{ url_for('manual.manual_form') }}">إدخال يدوي</a>
+  </div>
+</div>
+<section class="panel">
   {% if tenders %}
-  <table>
-    <caption class="visually-hidden">
-      قائمة المنافسات المصطنعة وحالاتها
-    </caption>
-    <thead>
-      <tr>
-        <th scope="col">المعرّف</th>
-        <th scope="col">العنوان</th>
-        <th scope="col">الجهة الطارحة</th>
-        <th scope="col">موعد الإغلاق</th>
-        <th scope="col">الحالة</th>
-        <th scope="col">المصدر وعمر البيانات</th>
-      </tr>
-    </thead>
+  <div class="table-wrap"><table>
+    <caption class="visually-hidden">قائمة المنافسات وحالاتها</caption>
+    <thead><tr><th scope="col">المنافسة</th><th scope="col">الجهة الطارحة</th><th scope="col">الإغلاق</th><th scope="col">الحالة</th><th scope="col">المسار</th><th scope="col">المصدر وعمر البيانات</th></tr></thead>
     <tbody>
       {% for item in tenders %}
       <tr>
-        <td>
-          <a
-            href="{{ url_for('tenders.tender_page', tender_id=item.row.tender_id) }}"
-            >{{ item.row.tender_id }}</a
-          >
-        </td>
-        <td>{{ item.row.title }}</td>
+        <td><a href="{{ url_for('tenders.tender_page', tender_id=item.row.tender_id) }}">{{ item.row.title }}</a><span class="next-step ltr">{{ item.row.tender_id }}</span></td>
         <td>{{ item.row.issuing_entity }}</td>
-        <td>{{ item.row.closing_at or "غير محدد" }}</td>
-        <td>
-          <span class="state state-tender-{{ item.row.status }}"
-            >{{ item.status }}</span
-          >
-          {% if item.missing %}<span class="warning"
-            >حقول ناقصة: {{ item.missing | join("، ") }}</span
-          >{% endif %}
-        </td>
+        <td>{% if item.deadline %}<span class="chip chip-deadline{% if item.deadline.late %} late{% endif %}">{{ item.deadline.text }}</span>{% else %}غير محدد{% endif %}</td>
+        <td><span class="state state-tender-{{ item.row.status }}">{{ item.status }}</span>{% if item.missing %}<span class="next-step warning">حقول ناقصة: {{ item.missing | join("، ") }}</span>{% endif %}</td>
+        <td><span class="progress" aria-label="{{ item.summary }}">{% for stage in stages %}<i class="{{ item.progress.states[stage.id] }}" title="{{ stage.name }}"></i>{% endfor %}</span><span class="next-step">{{ item.summary }}</span></td>
         <td>{{ item.source.label }} — {{ item.source.age }}</td>
       </tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}
-  <p>لا توجد منافسات بعد.</p>
+  <div class="empty"><p>لا توجد منافسات بعد. ابدأ من الرادار.</p><a class="btn" href="{{ url_for('radar.radar_list') }}">افتح الرادار</a></div>
   {% endif %}
 </section>
 {% endblock %}

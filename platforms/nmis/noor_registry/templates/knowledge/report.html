@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}التقرير النهائي — {{ tender.title }}{% endblock %}
+{% block crumb %}المنافسات / {{ tender.tender_id }} / التقرير النهائي{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ rep.verdict.status }}</h1>
+    <p>{{ tender.title }} · {{ tender.issuing_entity }}. تقرير المراجعة النهائي بهيكل دستور JoUReady، مبني من مراحل النور اللي قبله.</p>
+  </div>
+  <p><a href="{{ url_for('knowledge.final_report_docx', tender_id=tender.tender_id) }}">نزّل التقرير Word</a> · <a href="{{ url_for('knowledge.final_report_json', tender_id=tender.tender_id) }}">JSON لقالب التقرير</a></p>
+</div>
+
+<section class="panel" aria-labelledby="eb-h">
+  <div class="panel-head"><h2 id="eb-h">الملخص التنفيذي</h2><span class="muted">{{ rep.meta.review_date }}</span></div>
+  <div class="metrics">
+    <div class="metric"><strong>{{ rep.verdict.estimated_score }}</strong><span>الدرجة الفنية الموزونة (تقديري)</span></div>
+    <div class="metric"><strong>{{ rep.meta.technical_pass_mark if rep.meta.technical_pass_mark is not none else '—' }}</strong><span>الحد الأدنى للنجاح</span></div>
+    <div class="metric"><strong>{{ rep.alerts | length }}</strong><span>تنبيه استبعاد</span></div>
+    <div class="metric"><strong>{{ rep.unjudged | length }}</strong><span>بند اتحوّل لـ MS لأنه ماتحكمش</span></div>
+  </div>
+  <p>{{ rep.verdict.summary }}</p>
+  {% if rep.verdict.at_risk_top %}<h3 class="mt">أعلى 3 معايير في الدرجات المعرّضة للخطر</h3><ol>{% for t in rep.verdict.at_risk_top %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}
+  {% if rep.verdict.top_fixes %}<h3 class="mt">أهم التعديلات الفورية</h3><ol>{% for t in rep.verdict.top_fixes %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}
+  {% if rep.verdict.top_strengths %}<h3 class="mt">نقاط قوة تتبرز أكتر</h3><ul>{% for t in rep.verdict.top_strengths %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+{% if rep.alerts %}
+<section class="panel" aria-labelledby="al-h">
+  <div class="panel-head"><h2 id="al-h">تنبيهات الاستبعاد</h2></div>
+  {% for a in rep.alerts %}<div class="finding-card v-mismatch"><p>{{ a.text }}</p>{% if a.ref %}<p class="muted">{{ a.ref }}</p>{% endif %}</div>{% endfor %}
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="cr-h">
+  <div class="panel-head"><h2 id="cr-h">المعايير وشروط العبور</h2></div>
+  <div class="table-wrap"><table><thead><tr><th scope="col">المرجع</th><th scope="col">المعيار</th><th scope="col">النوع</th><th scope="col">الوزن</th><th scope="col">الدرجة</th><th scope="col">الحكم</th></tr></thead>
+    <tbody>{% for c in rep.criteria %}<tr><td class="ltr">{{ c.id }}</td><td>{{ c.name }}{% if c.justification %} <span class="muted">{{ c.justification }}</span>{% endif %}</td><td>{{ 'شرط عبور' if c.kind == 'gate' else 'مرجّح' }}</td><td>{{ c.weight if c.weight is defined else '—' }}</td><td>{{ c.score if c.score is defined else '—' }}</td><td>{{ c.status }} · {{ status_ar.get(c.status, '') }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="panel" aria-labelledby="mn-h">
+  <div class="panel-head"><h2 id="mn-h">المتطلبات الإلزامية (M)</h2><span class="muted">{{ rep.mandatory | length }}</span></div>
+  {% if rep.mandatory %}<div class="table-wrap"><table><thead><tr><th scope="col">المرجع</th><th scope="col">المتطلب</th><th scope="col">الحكم</th></tr></thead>
+    <tbody>{% for q in rep.mandatory %}<tr><td class="ltr">{{ q.id }}</td><td>{{ q.requirement }}</td><td>{{ q.status }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">مفيش.</p>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="cp-h">
+  <div class="panel-head"><h2 id="cp-h">مصفوفة المطابقة (S وD)</h2><span class="muted">{{ rep.compliance | length }}</span></div>
+  {% if rep.compliance %}<div class="table-wrap"><table><thead><tr><th scope="col">المرجع</th><th scope="col">النوع</th><th scope="col">المتطلب</th><th scope="col">الحكم</th></tr></thead>
+    <tbody>{% for q in rep.compliance %}<tr><td class="ltr">{{ q.id }}</td><td>{{ q.type }}</td><td>{{ q.requirement }}</td><td>{{ q.status }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">مفيش.</p>{% endif %}
+</section>
+
+{% if rep.documents %}
+<section class="panel" aria-labelledby="dc-h">
+  <div class="panel-head"><h2 id="dc-h">تذكيرات خارج التقييم الفني</h2></div>
+  <ul>{% for d in rep.documents %}<li>{{ d.name }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p><a href="{{ url_for('tenders.tender_page', tender_id=tender.tender_id) }}#review">ارجع لصفحة المنافسة</a> · <a href="{{ url_for('knowledge.fix_pack', tender_id=tender.tender_id) }}">حزمة الإغلاق</a></p>
+{% endblock %}

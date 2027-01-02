@@ -1,0 +1,194 @@
+{
+  "metadata": {
+    "registry_name": "Synthetic codes registry (sample)",
+    "format_version": "2.0",
+    "note": "عينة مصطنعة بنفس شكل سجل ATPAS؛ السجل الحقيقي يُوضع مكانها على السيرفر."
+  },
+  "codes": {
+    "001-SUR-BASE": {
+      "category": "001",
+      "activity_name_ar": "مسح وتثبيت نقاط التحكم (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction"
+      ],
+      "sequence_order": 1,
+      "dependencies": [],
+      "status": "active"
+    },
+    "001-PRM-GOV": {
+      "category": "001",
+      "activity_name_ar": "تصاريح الحفر والموافقات (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt"
+      ],
+      "sequence_order": 2,
+      "dependencies": [
+        "001-SUR-BASE"
+      ],
+      "status": "active"
+    },
+    "001-EXC-OPEN": {
+      "category": "001",
+      "activity_name_ar": "الحفر المكشوف والردم للخطوط (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater"
+      ],
+      "sequence_order": 3,
+      "dependencies": [
+        "001-PRM-GOV"
+      ],
+      "status": "active"
+    },
+    "002-WAT-PIPE": {
+      "category": "002",
+      "activity_name_ar": "توريد وتمديد مواسير المياه واختبار الضغط (عينة)",
+      "project_ids": [
+        "water_supply"
+      ],
+      "sequence_order": 4,
+      "dependencies": [
+        "001-EXC-OPEN"
+      ],
+      "status": "active"
+    },
+    "003-SEW-MH": {
+      "category": "003",
+      "activity_name_ar": "خطوط الصرف وغرف التفتيش واختبار الخطوط (عينة)",
+      "project_ids": [
+        "wastewater"
+      ],
+      "sequence_order": 4,
+      "dependencies": [
+        "001-EXC-OPEN"
+      ],
+      "status": "active"
+    },
+    "004-HSE-SITE": {
+      "category": "004",
+      "activity_name_ar": "خطة السلامة في الموقع (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction"
+      ],
+      "sequence_order": 5,
+      "dependencies": [],
+      "status": "active"
+    },
+    "005-STM-NET": {
+      "category": "005",
+      "activity_name_ar": "شبكة تصريف الأمطار (عينة)",
+      "project_ids": [
+        "wastewater"
+      ],
+      "sequence_order": 4,
+      "dependencies": [],
+      "status": "active"
+    },
+    "006-RD-PAVE": {
+      "category": "006",
+      "activity_name_ar": "الطرق والسفلتة وإعادة الرصف (عينة)",
+      "project_ids": [
+        "asphalt",
+        "road_maintenance"
+      ],
+      "sequence_order": 6,
+      "dependencies": [],
+      "status": "active"
+    },
+    "007-QA-ITP": {
+      "category": "007",
+      "activity_name_ar": "خطة الجودة والفحص والاختبار (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction",
+        "water_transmission",
+        "road_maintenance"
+      ],
+      "sequence_order": 2,
+      "dependencies": [],
+      "status": "active"
+    },
+    "008-PLN-P6": {
+      "category": "008",
+      "activity_name_ar": "البرنامج الزمني والمتابعة (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction",
+        "water_transmission",
+        "road_maintenance"
+      ],
+      "sequence_order": 2,
+      "dependencies": [],
+      "status": "active"
+    },
+    "009-ORG-TEAM": {
+      "category": "009",
+      "activity_name_ar": "الهيكل التنظيمي وفريق العمل (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction",
+        "water_transmission",
+        "road_maintenance"
+      ],
+      "sequence_order": 1,
+      "dependencies": [],
+      "status": "active"
+    },
+    "010-RSK-REG": {
+      "category": "010",
+      "activity_name_ar": "إدارة المخاطر والطوارئ (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction",
+        "water_transmission",
+        "road_maintenance"
+      ],
+      "sequence_order": 2,
+      "dependencies": [],
+      "status": "active"
+    },
+    "011-TST-HND": {
+      "category": "011",
+      "activity_name_ar": "الاختبار والتشغيل والتسليم (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "water_transmission"
+      ],
+      "sequence_order": 7,
+      "dependencies": [],
+      "status": "active"
+    },
+    "012-HSE-ENV": {
+      "category": "012",
+      "activity_name_ar": "السلامة والصحة المهنية والبيئة (عينة)",
+      "project_ids": [
+        "water_supply",
+        "wastewater",
+        "asphalt",
+        "general_construction",
+        "water_transmission",
+        "road_maintenance"
+      ],
+      "sequence_order": 1,
+      "dependencies": [],
+      "status": "active"
+    }
+  }
+}

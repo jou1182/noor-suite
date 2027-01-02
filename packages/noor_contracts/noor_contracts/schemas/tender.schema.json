@@ -51,9 +51,10 @@
         "type": "string",
         "pattern": "^[0-9]{3}(-[0-9]{2,3})?$"
       },
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 100,
-      "uniqueItems": true
+      "uniqueItems": true,
+      "description": "أكواد أنشطة ATPAS. فاضية لما العرض كتبه الفريق ورفعه، فالمراجعة ما بتدورش على أقسام أنشطة."
     },
     "synthetic": {
       "const": true

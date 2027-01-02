@@ -66,7 +66,7 @@ def run(repo: Path, platform: str, stamp: str) -> str:
         raise SnapshotError("allowlist empty")
     kept = removed = barred = 0
     report = {"kept": [], "removed_not_allowlisted": [], "removed_forbidden": []}
-    for file in list(target.rglob("*")):  # materialise: the loop deletes files
+    for file in sorted(target.rglob("*")):  # materialise + sort: the loop deletes files; the report must not depend on filesystem order
         if file.is_symlink():
             report["removed_forbidden"].append(file.relative_to(target).as_posix())
             file.unlink()

@@ -5,15 +5,39 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-HOME_ORIGIN = "http://noor.localhost:5310"
+LOCAL_HOME_ORIGIN = "http://noor.localhost:5310"
+
+
+def public_origin(value):
+    """The owner's documented choice to open the home on one HTTPS name (2026-12-30).
+
+    The app still binds 127.0.0.1 only; a reverse proxy on the same server forwards
+    that one name to it. Anything but a bare https://host is refused at start.
+    """
+    value = (value or "").strip()
+    if not value:
+        return ""
+    parts = urlsplit(value)
+    if (parts.scheme != "https" or not parts.hostname or parts.port or parts.username
+            or parts.path not in ("", "/") or parts.query or parts.fragment):
+        raise ValueError("NOOR_PUBLIC_ORIGIN must be a bare https://host")
+    return "https://" + parts.hostname.lower()
+
+
+PUBLIC_ORIGIN = public_origin(os.environ.get("NOOR_PUBLIC_ORIGIN"))
+HOME_ORIGIN = PUBLIC_ORIGIN or LOCAL_HOME_ORIGIN
+HOME_HOST = urlsplit(HOME_ORIGIN).netloc
+COOKIE_SECURE = bool(PUBLIC_ORIGIN)
 IDLE = timedelta(minutes=30)
 ABSOLUTE = timedelta(hours=8)
 _lock = threading.RLock()

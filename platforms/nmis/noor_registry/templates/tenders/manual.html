@@ -1,6 +1,6 @@
-{% extends "base.html" %} {% block title %}إدخال يدوي — NMIS{% endblock %} {%
+{% extends "base.html" %} {% block title %}إدخال يدوي — {{ identity.system_name }}{% endblock %} {%
 block content %}
-<section>
+<section class="panel">
   <h1>إدخال منافسة مصطنعة يدويًا</h1>
   {% if errors %}
   <div role="alert">

@@ -1,228 +1,416 @@
-{% extends "base.html" %} {% block title %}{{ tender.tender_id }} — NMIS{%
-endblock %} {% block content %}
+{% extends "base.html" %}
+{% from "_crew.html" import crew_list %}
+{% block title %}{{ tender.title }} — {{ identity.system_name }}{% endblock %}
+{% block content %}
 <article>
-  <h1>{{ tender.title }}</h1>
-  <dl>
-    <dt>المعرّف الموحد</dt>
-    <dd>{{ tender.tender_id }}</dd>
-    <dt>الجهة الطارحة (مصطنعة)</dt>
-    <dd>{{ tender.issuing_entity }}</dd>
-    <dt>موعد الإغلاق</dt>
-    <dd>{{ tender.closing_at or "غير محدد" }}</dd>
-    <dt>الحالة</dt>
-    <dd>
-      <span class="state state-tender-{{ tender.status }}">{{ status }}</span>
-    </dd>
-    <dt>رقم اعتماد (اختياري)</dt>
-    <dd>{{ tender.etimad_ref or "—" }}</dd>
-    <dt>المصدر</dt>
-    <dd>{{ source.label }}</dd>
-    <dt>عمر البيانات</dt>
-    <dd>
-      آخر تحديث {{ source.updated_at or "غير معروف" }} ({{ source.age }}) —
-      بيانات لقطة، ليست حية.
-    </dd>
-  </dl>
+  <div class="page-head">
+    <div>
+      <p class="crumbs"><a href="{{ url_for('home') }}">الرئيسية</a> / <a href="{{ url_for('tenders.list_tenders') }}">المنافسات</a> / <span class="ltr">{{ tender.tender_id }}</span></p>
+      <h1>{{ tender.title }}</h1>
+      <p>{{ tender.issuing_entity }} · <span class="state state-tender-{{ tender.status }}">{{ status }}</span>{% if deadline %} · <span class="chip chip-deadline{% if deadline.late %} late{% endif %}">{{ deadline.text }}</span>{% endif %}</p>
+    </div>
+    <p class="next-step">{{ next_step }}</p>
+  </div>
 
-  {% if missing %}
-  <section class="warning" role="note" aria-labelledby="missing-h">
-    <h2 id="missing-h">حقول ناقصة</h2>
-    <p>
-      لا يمكن قبول المنافسة حتى تُستكمل هذه الحقول بقرار مسجّل: {% for key,
-      label in missing %}{{ label }}{% if not loop.last %}، {% endif %}{% endfor
-      %}
-    </p>
-    {% if can_complete %} {% for key, label in missing %}
-    <form
-      method="post"
-      action="{{ url_for('approval.complete_field', tender_id=tender.tender_id) }}"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <input type="hidden" name="field" value="{{ key }}" />
-      <p>
-        <label for="value-{{ key }}"
-          >{{ label }} (مثال: 2026-12-01T10:00:00+03:00)</label
-        >
-        <input
-          id="value-{{ key }}"
-          name="value"
-          type="text"
-          dir="ltr"
-          required
-        />
-      </p>
-      <p><button type="submit">استكمال الحقل</button></p>
-    </form>
-    {% endfor %} {% endif %}
-  </section>
-  {% endif %} {% if can_decide %}
-  <section aria-labelledby="decide-h">
-    <h2 id="decide-h">قرار المنافسة</h2>
-    <form
-      method="post"
-      action="{{ url_for('approval.accept', tender_id=tender.tender_id) }}"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <fieldset>
-        <legend>القبول</legend>
-        <p>
-          <input
-            id="d-approved"
-            type="radio"
-            name="decision"
-            value="approved"
-            checked
-          />
-          <label for="d-approved">قبول</label>
-          <input
-            id="d-reserved"
-            type="radio"
-            name="decision"
-            value="approved_with_reservation"
-          />
-          <label for="d-reserved">قبول بتحفظ</label>
-        </p>
-        <p>
-          <label for="accept-reservations"
-            >التحفظات (إلزامية مع «قبول بتحفظ»)</label
-          >
-          <textarea
-            id="accept-reservations"
-            name="reservations"
-            rows="2"
-          ></textarea>
-        </p>
-        <p><button type="submit">اعتماد القرار</button></p>
-      </fieldset>
-    </form>
-    <form
-      method="post"
-      action="{{ url_for('approval.reject', tender_id=tender.tender_id) }}"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <p>
-        <label for="reject-reason">سبب الرفض (اختياري)</label>
-        <textarea id="reject-reason" name="reservations" rows="2"></textarea>
-      </p>
-      <p><button type="submit">رفض المنافسة</button></p>
-    </form>
-  </section>
-  {% endif %}
+  <nav aria-label="مراحل المنافسة">
+    <ol class="stepper">
+      {% for stage in stages %}{% set st = progress.states[stage.id] %}
+      <li class="{{ st }}"><a href="#{{ stage.anchor }}"><span class="s-name">{{ stage.name }}</span><span class="s-product">{{ stage.product }}</span><span class="s-state">{{ state_word[st] }}</span></a></li>
+      {% endfor %}
+    </ol>
+  </nav>
 
-  <section aria-labelledby="tasks-h">
-    <h2 id="tasks-h">المهام</h2>
+  <section class="panel stage-section mt" id="source" aria-labelledby="source-h">
+    <div class="panel-head"><h2 id="source-h">بيانات المنافسة</h2><span class="muted">المصدر: {{ source.label }}</span></div>
+    <dl class="facts">
+      <div><dt>المعرّف الموحد</dt><dd class="ltr">{{ tender.tender_id }}</dd></div>
+      <div><dt>الجهة الطارحة (مصطنعة)</dt><dd>{{ tender.issuing_entity }}</dd></div>
+      <div><dt>موعد الإغلاق</dt><dd class="ltr">{{ tender.closing_at or "غير محدد" }}</dd></div>
+      <div><dt>رقم اعتماد (اختياري)</dt><dd class="ltr">{{ tender.etimad_ref or "—" }}</dd></div>
+      <div><dt>عمر البيانات</dt><dd>آخر تحديث {{ source.updated_at or "غير معروف" }} ({{ source.age }}) — بيانات لقطة، مش حية.</dd></div>
+    </dl>
+    {% if missing %}
+    <section class="warning panel" role="note" aria-labelledby="missing-h">
+      <h3 id="missing-h">حقول ناقصة</h3>
+      <p>المنافسة مش هتتقبل غير لما الحقول دي تكتمل بقرار مسجّل: {% for key, label in missing %}{{ label }}{% if not loop.last %}، {% endif %}{% endfor %}</p>
+      {% if can_complete %}{% for key, label in missing %}
+      <form class="inline-form" method="post" action="{{ url_for('approval.complete_field', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="field" value="{{ key }}" />
+        <div class="field"><label for="value-{{ key }}">{{ label }} (مثال: 2026-12-01T10:00:00+03:00)</label><input id="value-{{ key }}" name="value" type="text" dir="ltr" required /></div>
+        <button type="submit">استكمال الحقل</button>
+      </form>
+      {% endfor %}{% endif %}
+    </section>
+    {% endif %}
+  </section>
+
+  <section class="panel stage-section" id="analysis" aria-labelledby="analysis-h">
+    <div class="panel-head"><h2 id="analysis-h">تحليل الكراسة</h2><span class="muted">التحليل السريع · مؤشرات عامة بلا أحكام</span></div>
+    {% if analysis %}
+    <dl class="kv">
+      <dt>ملف الكراسة</dt><dd class="ltr">{{ analysis.rfp_name }}</dd>
+      <dt>إحالات الكود السعودي</dt><dd>{% if analysis.result.sbc_refs %}<ul class="tags">{% for r in analysis.result.sbc_refs %}<li class="ltr">{{ r }}</li>{% endfor %}</ul>{% else %}لا شيء ظاهر{% endif %}</dd>
+      <dt>تواريخ مذكورة</dt><dd>{{ analysis.result.dates | join('، ') or 'لا شيء ظاهر' }}</dd>
+      <dt>أنشطة مقترحة</dt><dd>{% if analysis.result.suggested_activities %}<ul class="tags">{% for s in analysis.result.suggested_activities %}<li>[{{ s.code }}] {{ s.title }}</li>{% endfor %}</ul>{% else %}لا اقتراح{% endif %}</dd>
+    </dl>
+    {% else %}
+    <p class="muted">لسه الكراسة ما اتحللتش.</p>
+    {% endif %}
+    {% if can_review %}
+    <div class="grid-2">
+      <form method="post" action="{{ url_for('analysis.analyze', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="field"><label for="qa-rfp-name">ملف الكراسة</label>
+          {% if rfp_files %}<select id="qa-rfp-name" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}" {% if analysis and analysis.rfp_name == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+          {% else %}<input id="qa-rfp-name" name="rfp_name" dir="ltr" placeholder="ارفع الكراسة الأول" />{% endif %}</div>
+        <button type="submit">حلّل الكراسة</button>
+      </form>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('analysis.upload_rfp', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="field"><label for="rfp-upload">ارفع الكراسة (.docx) أو معايير التقييم (.pdf)</label><input id="rfp-upload" type="file" name="rfp" accept=".docx,.pdf" required /><p class="hint">حد أقصى 20 ميجا.</p></div>
+        <button type="submit" class="secondary">ارفع الكراسة</button>
+      </form>
+    </div>
+    {% elif tender.status != 'accepted' %}<p class="hint">التحليل بيتفتح بعد قبول المنافسة.</p>{% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="ai-h">
+    <div class="panel-head"><h2 id="ai-h">ملخص المتطلبات وأسئلة الاستيضاح</h2><span class="muted">ندى وعمر</span></div>
+    {% if ai_notes %}{% for n in ai_notes[:1] %}
+    <p class="muted">اقتراح آلي من <span class="ltr">{{ n.model }}</span> على <span class="ltr">{{ n.rfp_name }}</span> ({{ n.created_at[:16] }}). راجعه قبل ما تعتمد عليه.</p>
+    <div class="ai-note">{{ n.text }}</div>
+    {% endfor %}{% endif %}
+    {% if can_review and rfp_files %}
+    <form class="inline-form" method="post" action="{{ url_for('knowledge.ai_summary', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="ai-rfp">الكراسة</label><select id="ai-rfp" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></div>
+      <button type="submit" class="secondary" {% if ai.mode == 'none' %}disabled{% endif %}>لخّص المتطلبات بالذكاء الاصطناعي</button>
+    </form>
+    {% if ai.mode != 'none' %}<p class="hint">سقف التكلفة لكل تشغيل {{ '%.2f' % ai.cost_cap }}$؛ لو التقدير من نص الكراسة الفعلي عدّاه المنصة بتوقف قبل ما تصرف.{% if ai.mode == 'local' %} النموذج المحلي ببلاش.{% endif %}</p>{% endif %}
+    {% if ai_spend.runs %}<p class="hint">اللي اتصرف على المنافسة دي: {{ '%.3f' % ai_spend.usd }}$ في {{ ai_spend.runs }} تشغيل ({{ '{:,}'.format(ai_spend.tokens) }} رمز).</p>{% endif %}
+    {% if ai.mode == 'none' %}<p class="hint">فعّل مزود الذكاء من الإعدادات الأول. {% if current_user.kind == 'proposal_manager' %}<a href="{{ url_for('knowledge.ai_settings') }}">افتح الإعدادات</a>{% endif %}</p>
+    {% elif ai.mode == 'cloud' %}<p class="hint">المزود سحابي: نص الكراسة هيتبعت له.</p>{% endif %}
+    {% endif %}
+    <h3 class="mt">أسئلة استيضاح مقترحة للجهة</h3>
+    {% if questions %}<ol>{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ol>
+    {% set inq = (matrix.regs or {}).get('inquiry_deadline') if matrix else none %}
+    <p class="hint">{% if inq %}آخر موعد للاستفسارات في الكراسة: <strong class="ltr">{{ inq }}</strong>{% if inq < now[:10] %} <strong>(فات)</strong>{% endif %}. ابعتها قبله على اعتماد{% else %}ابعتها قبل آخر موعد للاستفسارات على اعتماد{% endif %}. مسودة، وانت اللي بتقرر. <a href="{{ url_for('knowledge.rfi_csv', tender_id=tender.tender_id) }}">نزّلها ملف Excel (CSV)</a></p>
+    {% else %}<p class="muted">مفيش أسئلة لسه. بتظهر بعد تحليل الكراسة، من اللي الكراسة نفسها سايباه مش واضح. ثغرات عرضنا بتروح لحزمة الإغلاق والفريق، مش للجهة.</p>{% endif %}
+  </section>
+
+  <section class="panel stage-section" id="decision" aria-labelledby="decide-h">
+    <div class="panel-head"><h2 id="decide-h">قرار المنافسة والمهام</h2><span class="muted">NMIS</span></div>
+    <div class="grid-2">
+      <div class="criterion{% if gng.score < 45 %} gate{% endif %}" aria-labelledby="gng-h">
+        <h3 id="gng-h">ندخلها؟ <span class="chip">{{ gng.verdict }}</span></h3>
+        <p><strong>{{ gng.score }}</strong> من 100 <span class="muted">(تقدير أولي، والقرار ليك)</span></p>
+        <meter class="score" min="0" max="100" low="45" high="70" optimum="90" value="{{ gng.score }}">{{ gng.score }}</meter>
+        <ul>{% for pts, out_of, why in gng.factors %}<li>{{ why }} <span class="muted ltr">{{ pts }}/{{ out_of }}</span></li>{% endfor %}</ul>
+        {% if client %}<p class="hint">مع {{ client.entity }}: {{ client.tenders }} منافسة على المنصة{% if client.decided %}، اتحسم منها {{ client.decided }} وكسبنا {{ client.won }} ({{ client.rate }}%){% if client.usual_winner %}، واللي بيكسب غالبًا {{ client.usual_winner }}{% endif %}{% endif %}.</p>
+        {% for l in client.lessons %}<p class="muted">درس سابق معاهم: {{ l }}</p>{% endfor %}{% endif %}
+      </div>
+      <div class="criterion{% if assets.missing or assets.expiring %} gate{% endif %}">
+        <h3>مستندات الشركة للتقديم</h3>
+        {% if not assets.missing and not assets.expiring %}<p>كل المستندات الثابتة موجودة وسارية لحد موعد الإغلاق.</p>{% endif %}
+        {% if assets.missing %}<p>ناقص من المكتبة: {{ assets.missing | join('، ') }}</p>{% endif %}
+        {% if assets.expiring %}<p>هتنتهي قبل موعد الإغلاق:</p><ul>{% for e in assets.expiring %}<li>{{ e.title }} <span class="ltr">({{ e.valid_until }})</span></li>{% endfor %}</ul>{% endif %}
+        <p><a href="{{ url_for('knowledge.library') }}#evidence">افتح مكتبة الأصول</a></p>
+      </div>
+    </div>
+    {% if can_decide %}
+    <div class="grid-2">
+      <form method="post" action="{{ url_for('approval.accept', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <fieldset>
+          <legend>هندخل المنافسة دي؟</legend>
+          <div class="radio-row field">
+            <label for="d-approved"><input id="d-approved" type="radio" name="decision" value="approved" checked /> قبول</label>
+            <label for="d-reserved"><input id="d-reserved" type="radio" name="decision" value="approved_with_reservation" /> قبول بتحفظ</label>
+          </div>
+          <div class="field"><label for="accept-reservations">التحفظات (إلزامية مع «قبول بتحفظ»)</label><textarea id="accept-reservations" name="reservations" rows="2"></textarea></div>
+          <button type="submit">اعتماد القرار</button>
+        </fieldset>
+      </form>
+      <form method="post" action="{{ url_for('approval.reject', tender_id=tender.tender_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <fieldset>
+          <legend>أو ارفضها</legend>
+          <div class="field"><label for="reject-reason">سبب الرفض (اختياري)</label><textarea id="reject-reason" name="reservations" rows="2"></textarea></div>
+          <button type="submit" class="danger">رفض المنافسة</button>
+        </fieldset>
+      </form>
+    </div>
+    {% endif %}
+    <div class="panel-head"><h3 id="tasks-h">مهام الفريق</h3>
+      {% if tasks %}<span class="muted">{{ task_count.done }} من {{ tasks|length }} خلصت{% if task_count.late %}، و<strong>{{ task_count.late }} متأخرة</strong>{% endif %}</span>{% endif %}
+      <a href="{{ url_for('knowledge.tender_calendar', tender_id=tender.tender_id) }}">أضف المواعيد لتقويمك</a>
+    </div>
+    {% if task_rights.plan and tender.status == "accepted" %}
+    <form method="post" action="{{ url_for('approval.tasks_from_pack_view', tender_id=tender.tender_id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="secondary">حوّل حزمة الإغلاق لمهام</button>
+      <span class="hint">كل بند لسه مفتوح في الحزمة بيبقى مهمة بمسؤول وموعد، ومن غير تكرار لو دوست تاني.</span>
+    </form>
+    {% endif %}
     {% if tasks %}
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">المهمة</th>
-          <th scope="col">المسؤول</th>
-          <th scope="col">الدور</th>
-          <th scope="col">الموعد</th>
-          <th scope="col">الحالة</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for task in tasks %}
-        <tr>
-          <td>{{ task.title }}</td>
-          <td>{{ task.owner_name or "—" }}</td>
-          <td>
-            {{ task.owner_role or "—" }}{% if task.origin.endswith(":fallback")
-            %} (إسناد احتياطي: لا عضو مخوّل بعد){% endif %}
-          </td>
-          <td>{{ task.due_at or "—" }}</td>
-          <td>{{ "مفتوحة" if task.status == "open" else "منجزة" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p>لا مهام بعد (تُنشأ من القالب عند القبول).</p>
-    {% endif %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">المهمة</th><th scope="col">المسؤول</th><th scope="col">الموعد</th><th scope="col">الحالة</th><th scope="col"><span class="visually-hidden">إجراء</span></th></tr></thead>
+      <tbody>{% for task in tasks %}{% set late = task.status == "open" and task.due_at and task.due_at < now %}<tr>
+        <td>{{ task.title }}{% if task.origin.startswith("pack:") %} <span class="chip">من حزمة الإغلاق</span>{% elif task.origin.startswith("gap:") %} <span class="chip">من المراجعة</span>{% endif %}</td>
+        <td>{% if task_rights.plan and team %}<form method="post" action="{{ url_for('approval.task_assign', tender_id=tender.tender_id, task_id=task.task_id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <label class="visually-hidden" for="own-{{ task.task_id }}">مسؤول المهمة</label>
+            <select id="own-{{ task.task_id }}" name="owner_user_id">{% for m in team %}<option value="{{ m.user_id }}" {% if m.user_id == task.owner_user_id %}selected{% endif %}>{{ m.display_name }}</option>{% endfor %}</select>
+            <button type="submit" class="secondary">سلّم</button></form>
+          {% else %}{{ task.owner_name or "—" }}{% endif %}
+          {% if task.origin.endswith(":fallback") %}<p class="hint">إسناد احتياطي: لسه مفيش عضو بالدور ده.</p>{% endif %}</td>
+        <td class="ltr">{{ (task.due_at or "—")[:10] }}</td>
+        <td>{% if task.status == "done" %}<span class="chip state-approved">خلصت</span>{% elif late %}<span class="chip chip-deadline">متأخرة</span>{% else %}<span class="chip">مفتوحة</span>{% endif %}</td>
+        <td>{% if task_rights.plan or task.owner_user_id == task_rights.me %}<form method="post" action="{{ url_for('approval.task_status', tender_id=tender.tender_id, task_id=task.task_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="status" value="{{ 'open' if task.status == 'done' else 'done' }}" />
+            <button type="submit" class="secondary">{{ "افتحها تاني" if task.status == "done" else "خلصت" }}</button></form>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">لا مهام بعد. بتتعمل من القالب عند القبول، وبعدها تقدر تحوّل حزمة الإغلاق لمهام.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="versions-h">
-    <h2 id="versions-h">إصدارات العرض</h2>
+  <section class="panel stage-section" id="build" aria-labelledby="versions-h">
+    <div class="panel-head"><h2 id="versions-h">العرض الفني</h2><span class="muted">ATPAS · ملف Word عربي بخط Tajawal</span></div>
     {% if versions %}
-    <ul>
-      {% for v in versions %}
-      <li>
-        الإصدار {{ v.version }} — <span dir="ltr">{{ v.sha256 }}</span> — {{
-        v.built_at }}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>لا إصدارات بعد.</p>
+    <ul class="gap-list">{% for v in versions %}<li><div class="gap-head"><strong>الإصدار {{ v.version }}</strong>{% if '"uploaded"' in v.activity_codes %}<span class="chip">مرفوع من الفريق</span>{% else %}<span class="chip">مبني بـ ATPAS</span>{% endif %}<span class="muted ltr">{{ v.built_at }}</span></div><span class="next-step ltr">sha256: {{ v.sha256[:16] }}…</span>
+      <span class="next-step"><a href="{{ url_for('build.proposal_docx', tender_id=tender.tender_id, version=v.version) }}">نزّل للتعديل</a>{% if '"uploaded"' not in v.activity_codes %} · <a href="{{ url_for('build.proposal_docx', tender_id=tender.tender_id, version=v.version, clean=1) }}">نسخة للتقديم من غير ملاحظات الفريق</a>{% endif %}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">لسه مفيش إصدار من العرض. ابنيه بـ ATPAS من النموذج تحت، أو ارفع العرض اللي الفريق كتبه في Word.</p>{% endif %}
+    {% if plan %}
+    <details open><summary><strong>خطة الأنشطة من سجل الأكواد ({{ plan | length }} نشاط)</strong></summary>
+      <ol>{% for a in plan %}<li><span class="ltr">{{ a.code_id }}</span> — {{ a.name }}{% if a.dependencies %} <span class="muted">(بعد: <span class="ltr">{{ a.dependencies | join(', ') }}</span>)</span>{% endif %}</li>{% endfor %}</ol>
+      {% if plan_codes %}<p class="hint">أكواد البناء المتاحة من الخطة: <span class="ltr">{{ plan_codes | join(',') }}</span></p>{% endif %}
+    </details>
+    {% else %}<p class="hint">سجل أكواد ATPAS مش محمّل على السيرفر ده، فالأنشطة جاية من تحليل الكراسة بس.</p>{% endif %}
+    {% if matrix.regs and matrix.regs.codes %}<p><strong>أجزاء الكود اللي الكراسة نفسها ذكرتها:</strong> <span class="ltr">{% for c in matrix.regs.codes %}SBC {{ c }}{% if not loop.last %}، {% endif %}{% endfor %}</span></p>{% endif %}
+    {% if standards %}
+    <h3 class="mt">المعايير المرجعية لنوع المشروع</h3>
+    <div class="table-wrap"><table><thead><tr><th scope="col">القطاع</th><th scope="col">المعايير</th></tr></thead>
+      <tbody>{% for label, items in standards %}<tr><td>{{ label }}</td><td class="ltr">{{ items | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
+    <p class="hint">المصدر: {{ standards_source }}. الإصدارات والبنود من الكراسة نفسها.</p>
     {% endif %}
+    {% if matrix.outline %}
+    <h3 class="mt">هيكل العرض الفني حسب معايير الكراسة</h3>
+    <p class="hint">كل معيار راح للقسم اللي بيرد عليه، والوزن بيقولك فين تصرف وقت الكتابة.</p>
+    <div class="table-wrap"><table><thead><tr><th scope="col">القسم</th><th scope="col">الوزن</th><th scope="col">المعايير اللي بيغطيها</th></tr></thead>
+      <tbody>{% for s in matrix.outline %}<tr><td><span class="ltr">{{ s.no }}.x</span> {{ s.title }}</td><td class="ltr">{{ '%g' % s.weight }}</td>
+        <td>{% if s['items'] %}{% for i in s['items'] %}<span class="ltr">{{ i.id }}</span> {{ i.name }} ({{ '%g' % i.weight }}){% if i.guessed %} <span class="muted">· اتحط هنا تقديري، راجعه</span>{% endif %}{% if not loop.last %}<br />{% endif %}{% endfor %}{% else %}<span class="muted">مفيش معيار موزون؛ القسم مطلوب نظاميًا بس.</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+    {% if matrix.staffing %}
+    <h3 class="mt">الكوادر المطلوبة والسير الذاتية</h3>
+    <p class="hint">من متطلبات الكراسة؛ عمود «يتأكد عليه» هو كلام الكراسة اللي السيرة الذاتية لازم تبرزه للمشروع ده.</p>
+    <div class="table-wrap"><table><thead><tr><th scope="col">الوظيفة</th><th scope="col">الخبرة</th><th scope="col">سيرة ذاتية في الخزنة</th><th scope="col">يتأكد عليه</th></tr></thead>
+      <tbody>{% for s in matrix.staffing %}<tr><td>{{ s.role }} <span class="muted ltr">{{ s.refs | join(', ') }}</span></td>
+        <td>{% if s.years %}{{ s.years }} سنة على الأقل{% else %}<span class="muted">مش محددة</span>{% endif %}</td>
+        <td>{% if s.status == 'OK' %}{{ s.cvs | join('، ') }}{% elif s.status == 'WEAK_MATCH' %}{{ s.cvs | join('، ') }} <span class="muted">· المسمى مطابق والخبرة أقل أو مش مكتوبة في الاسم</span>{% else %}<strong>ناقصة</strong>{% endif %}</td>
+        <td>{{ s.stress | join('، ') }}</td></tr>{% endfor %}</tbody></table></div>
+    <p><a class="button secondary" href="{{ url_for('knowledge.staffing_docx', tender_id=tender.tender_id) }}">نزّل ملف الكوادر المقترحة (Word)</a></p>
+    {% endif %}
+    <h3 class="mt">من خزنة الأدلة لهذا المشروع</h3>
+    <p>مشاريع مماثلة: {{ assets.projects | length }} · سير ذاتية في التخصص: {{ assets.cvs | length }}</p>
+    {% if can_build %}
+    <form class="inline-form" method="post" enctype="multipart/form-data" action="{{ url_for('build.upload_proposal', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="prop-upload">أو ارفع عرض فني جاهز كتبه الفريق (.docx)</label><input id="prop-upload" type="file" name="proposal" accept=".docx" required /><p class="hint">بيدخل كإصدار جديد، وJoUReady بيراجعه زي أي إصدار.</p></div>
+      <button type="submit" class="secondary">ارفع العرض</button>
+    </form>
+    <form method="post" action="{{ url_for('build.build', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field-row mt">
+        <div class="field"><label for="project-type">نوع المشروع</label>
+          <select id="project-type" name="project_type">{% for t in project_types %}<option value="{{ t }}" {% if t == tender.project_type %}selected{% endif %}>{{ project_type_labels.get(t, t) }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="activity-codes">أكواد الأنشطة (مثال: 001,002)</label><input id="activity-codes" name="activity_codes" dir="ltr" value="{{ activity_codes_text }}" /><p class="hint">{% if codes_from_registry %}اتملت من سجل أكواد ATPAS حسب نوع المشروع، وتقدر تعدّلها.{% else %}اتملت تلقائيًا من تحليل الكراسة، وتقدر تعدّلها.{% endif %}</p></div>
+      </div>
+      <button type="submit">ابنِ العرض الفني</button>
+    </form>
+    {% elif tender.status != 'accepted' %}<p class="hint">البناء بيتفتح بعد قبول المنافسة.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="reports-h">
-    <h2 id="reports-h">تقارير المراجعة</h2>
+  <section class="panel" id="matrix" aria-labelledby="matrix-h">
+    <div class="panel-head"><h2 id="matrix-h">مصفوفة التقييم والمطابقة</h2><span class="muted">ندى تستخرج بأكواد Python، والدرجة الموزونة بالكود، والحكم ليكم</span></div>
+    {% if can_review and matrix.files %}
+    <form class="inline-form" method="post" action="{{ url_for('knowledge.build_registers', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="bk">ملف الكراسة أو معايير التقييم</label><select id="bk" name="booklet" dir="ltr">{% for n in matrix.files %}<option value="{{ n }}" {% if matrix.regs and matrix.regs.source == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+      <button type="submit" class="secondary">ابنِ السجلات (بدون تكلفة)</button>
+    </form>
+    <p class="hint">بتقرأ Word وPDF عربي. ارفع ملف المعايير PDF من قسم تحليل الكراسة.</p>
+    {% endif %}
+    {% if matrix.regs %}{% set r = matrix.regs %}{% set sh = matrix.sheet %}
+    <div class="metrics">
+      <div class="metric"><strong>{{ sh.weighted }}</strong><span>الدرجة الموزونة من {{ r.weight_total | round(0) | int }}</span></div>
+      <div class="metric"><strong>{{ sh.at_risk }}</strong><span>درجة معرّضة للخطر</span></div>
+      <div class="metric"><strong>{{ r.passing_mark or '—' }}</strong><span>الحد الأدنى للنجاح الفني</span></div>
+      <div class="metric"><strong>{{ sh.failing_gates | length }}</strong><span>شرط عبور في خطر</span></div>
+    </div>
+    <p>{{ r.count_line }}</p>
+    <p>{% if r.period %}مدة التنفيذ في الكراسة: <strong>{{ r.period }}</strong>. مراجعة JoUReady بتقارن بيها مدة العرض.{% else %}<span class="muted">الكراسة ما ذكرتش مدة التنفيذ صراحة؛ اسأل عنها في أسئلة الاستيضاح.</span>{% endif %}</p>
+    {% if r.weight_map %}<p class="evidence">{{ r.weight_map }}</p>{% endif %}
+    {% if r.split %}<p class="hint">{{ r.split }}</p>{% endif %}
+    {% if r.scan %}<p class="hint">صفحات الملف: {{ r.scan.pages }} · صفحات صور: {{ r.scan.scanned | length }} · اتقرت بـ OCR: {{ r.scan.ocr_pages | length }}{% if r.scan.engine %} · المحرك: <span class="ltr">Tesseract ara+eng</span>{% endif %}</p>{% endif %}
+    {% for n in r.notes %}<p class="warning">{{ n }}</p>{% endfor %}
+    <p class="hint">من <span class="ltr">{{ r.source }}</span> · قرابة {{ r.est_tokens }} توكن لو اتبعت لنموذج، والاستخراج ده اتعمل من غيره.</p>
+    {% if sh.recover_first %}<p><strong>أرخص درجات تسترجعها:</strong> {% for c in sh.recover_first %}{{ c.name[:50] }} ({{ c.at_risk }}){% if not loop.last %}، {% endif %}{% endfor %}</p>{% endif %}
+    <form method="post" action="{{ url_for('knowledge.save_marks', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if r.reminders %}<h3 class="mt">تذكيرات خارج التقييم الفني</h3>
+      <p class="hint">الضمانات البنكية والعرض المالي والمحتوى المحلي بتتجهّز وبتتراجع، لكنها مش بتدخل الدرجة الفنية ولا شروط العبور ولا الحكم.</p>
+      <ul class="gap-list">{% for m in r.reminders %}<li><span class="ltr">{{ m.id }}</span> {{ m.name }} <span class="muted">{{ m.loc }}</span></li>{% endfor %}</ul>
+      {% endif %}
+      {% if sh.gates %}<h3 class="mt">شروط العبور</h3>
+      <div class="criteria">{% for g in sh.gates %}
+        <div class="criterion gate"><p><span class="ltr">{{ g.id }}</span> · {{ g.name }}</p>
+          <label for="st-{{ g.id }}" class="visually-hidden">حالة {{ g.id }}</label><select id="st-{{ g.id }}" name="status-{{ g.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if g.status == k %}selected{% endif %}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
+      {% endfor %}</div>{% endif %}
+      <h3 class="mt">المعايير المرجّحة</h3>
+      <div class="criteria">{% for c in sh.rows %}
+        <div class="criterion"><p class="muted">{% if c.group %}{{ c.group }} · {% endif %}<span class="ltr">{{ c.id }}</span> · الوزن {{ c.weight | round(1) }}</p>
+          <p>{{ c.name }}</p>
+          <meter class="score" min="0" max="100" low="50" high="75" optimum="100" value="{{ c.score or 0 }}">{{ c.score or 0 }}</meter>
+          <div class="field-row">
+            <div class="field"><label for="sc-{{ c.id }}">الدرجة 0 لـ 100</label><input id="sc-{{ c.id }}" name="score-{{ c.id }}" inputmode="numeric" maxlength="3" value="{{ c.score if c.score is not none else '' }}" /></div>
+            <div class="field"><label for="st-{{ c.id }}">الحكم</label><select id="st-{{ c.id }}" name="status-{{ c.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if c.status == k %}selected{% endif %}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
+          </div>
+          <p class="hint">معرّض للخطر: {{ c.at_risk }}</p>
+          {% set cov = (matrix.coverage or {}).get(c.id) %}{% if cov %}{% if cov.covered %}<p class="hint">في العرض: «{{ cov.quote }}»</p>{% else %}<p class="warning">العرض ساكت تقريبًا عن المعيار ده{% if cov.quote %} (أقرب فقرة: «{{ cov.quote }}»){% endif %}.</p>{% endif %}{% endif %}
+          {% set pastc = (matrix.past or {}).get(c.id) %}{% if pastc %}<p class="hint">في {{ pastc.tenders }} منافسة فاتت، متوسط درجتنا في معيار شبهه {{ pastc.avg }} من 100{% if pastc.avg < 60 %}، فده من نقط ضعفنا المتكررة{% endif %}.</p>{% endif %}
+        </div>
+      {% endfor %}</div>
+      {% if r.requirements %}
+      <details class="mt"><summary><strong>سجل المتطلبات ({{ r.requirements | length }})</strong> <span class="hint">احكم على كل بند؛ اللي يفضل «لسه» بيتحسب غير موجود (MS) في التقرير النهائي.</span></summary>
+        <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">النوع</th><th scope="col">المتطلب</th><th scope="col">الموضع</th><th scope="col">المعيار</th><th scope="col">الحكم</th></tr></thead>
+          <tbody>{% for q in r.requirements[:120] %}{% set qm = (matrix.marks or {}).get(q.id) or {} %}<tr><td class="ltr">{{ q.id }}</td><td>{{ q.type }}</td><td>{{ q.text }}</td><td>{{ q.loc }}</td><td class="ltr">{{ q.criterion }}</td>
+            <td><label for="st-{{ q.id }}" class="visually-hidden">حكم {{ q.id }}</label><select id="st-{{ q.id }}" name="status-{{ q.id }}"><option value="">لسه</option>{% for k, v in matrix.status_ar.items() %}<option value="{{ k }}" {% if qm.status == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table></div>
+      </details>{% endif %}
+      {% if can_review %}<button type="submit" class="mt">احفظ الدرجات</button>{% endif %}
+    </form>
+    {% if r.boq %}
+    <details><summary><strong>سجل بنود جدول الكميات ({{ r.boq | length }})</strong></summary>
+      <div class="table-wrap"><table><thead><tr><th scope="col">الرقم</th><th scope="col">البند</th><th scope="col">الوصف</th><th scope="col">الوحدة</th><th scope="col">الكمية</th></tr></thead>
+        <tbody>{% for b in r.boq[:120] %}<tr><td class="ltr">{{ b.id }}</td><td class="ltr">{{ b.item_no }}</td><td>{{ b.description }}</td><td>{{ b.unit }}</td><td class="ltr">{{ b.qty }}</td></tr>{% endfor %}</tbody></table></div>
+    </details>{% endif %}
+    {% elif not matrix.files %}<p class="muted">ارفع الكراسة أو ملف معايير التقييم الأول.</p>{% endif %}
+  </section>
+
+  <section class="panel stage-section" id="review" aria-labelledby="reports-h">
+    <div class="panel-head"><h2 id="reports-h">المراجعة قبل التقديم</h2><span class="muted">JoUReady · كل ثغرة بدليل من الكراسة</span></div>
     {% if reports %}
-    <ul>
-      {% for r in reports %}
-      <li>{{ r.report_id }} — {{ r.approval_state }}</li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>لا تقارير بعد.</p>
+    {% set rp = review_progress %}
+    {% if rp.compared %}<div class="callout"><p><strong>من الإصدار {{ rp.compared[0] }} للإصدار {{ rp.compared[1] }}:</strong> اتقفلت {{ rp.closed | length }} ثغرة{% if rp.new %}، وظهرت {{ rp.new | length }} جديدة{% endif %}.</p>
+      {% if rp.closed %}<details><summary>اللي اتقفل</summary><ul>{% for g in rp.closed %}<li>{{ g }}</li>{% endfor %}</ul></details>{% endif %}
+      {% if rp.new %}<details open><summary>اللي ظهر جديد</summary><ul>{% for g in rp.new %}<li>{{ g }}</li>{% endfor %}</ul></details>{% endif %}</div>{% endif %}
+    <ul class="gap-list">{% for r in reports %}{% set n = rp.counts.get(r.report_id, {}) %}<li><div class="gap-head"><strong class="ltr">{{ r.report_id }}</strong><span class="muted">على الإصدار {{ r.proposal_version }} · {{ r.approval_state }}</span></div>
+      <p class="hint">مطابق {{ n.match or 0 }} · ثغرات {{ n.mismatch or 0 }}{% if n.unverifiable %} · مش متحقق منه {{ n.unverifiable }}{% endif %}</p></li>{% endfor %}</ul>
+    {% else %}<p class="muted">لسه مفيش مراجعة. ارفع الكراسة واختارها هنا، وبعدها راجع آخر إصدار من العرض عليها.</p>{% endif %}
+    {% if can_review and versions %}
+    <form class="inline-form" method="post" action="{{ url_for('review.run_review', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field"><label for="rfp-name">الكراسة اللي هنراجع عليها</label>
+        {% if rfp_files %}<select id="rfp-name" name="rfp_name" dir="ltr">{% for n in rfp_files %}<option value="{{ n }}" {% if analysis and analysis.rfp_name == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+        {% else %}<input id="rfp-name" name="rfp_name" dir="ltr" />{% endif %}</div>
+      <button type="submit">راجع آخر إصدار</button>
+    </form>
+    <form class="inline-form" method="post" action="{{ url_for('knowledge.run_consistency', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if rfp_files %}<input type="hidden" name="rfp_name" value="{{ analysis.rfp_name if analysis and analysis.rfp_name in rfp_files else rfp_files[0] }}" />{% endif %}
+      <button type="submit" class="secondary">افحص التناسق بين العرض والكراسة</button>
+      <span class="hint">المدد، المدن المنسوخة، وبقايا القوالب. بالكود، من غير تكلفة.</span>
+    </form>
     {% endif %}
-  </section>
+    <p><a href="{{ url_for('knowledge.final_report', tender_id=tender.tender_id) }}">افتح التقرير النهائي بهيكل دستور JoUReady</a> <span class="hint">الحكم العام، والدرجة الموزونة، وتنبيهات الاستبعاد، وكل سجل بحكمه.</span></p>
+    {% if claims %}
+    <h3 class="mt">الشهادات المذكورة في العرض</h3>
+    <ul class="plain-list">{% for c in claims %}<li><strong class="ltr">{{ c.name }}</strong>
+      {% if c.status == 'backed' %}<span class="ready-ok">✓</span> <span class="muted">{{ c.doc }}</span>
+      {% elif c.status == 'expires' %}<span class="ready-no">✗</span> المستند في الخزنة بينتهي قبل الإغلاق <span class="muted">({{ c.doc }})</span>
+      {% else %}<span class="ready-no">✗</span> مفيش مستند ليها في الخزنة. ارفع الشهادة أو شيل الإشارة ليها من العرض.{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if readiness %}{% set ready_n = readiness | selectattr('ok') | list | length %}
+    <h3 class="mt">جاهزية التقديم: {{ ready_n }} من {{ readiness | length }}</h3>
+    <ul class="plain-list">{% for c in readiness %}<li>{% if c.ok %}<span class="ready-ok" aria-label="تمام">✓</span> {{ c.label }}{% else %}<span class="ready-no" aria-label="ناقص">✗</span> {{ c.label }} <span class="muted">· {{ c.left }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% if ready_n == readiness | length %}<p class="hint">كل الفحوص عدّت. نزّل «نسخة للتقديم» من آخر إصدار، وراجعها بعينك قبل الرفع على اعتماد.</p>{% endif %}
+    {% endif %}
+    <p><a href="{{ url_for('knowledge.fix_pack', tender_id=tender.tender_id) }}">افتح حزمة الإغلاق قبل التقديم</a> <span class="hint">كل المفتوح في مكان واحد، وبدائل السير، ومصفوفة الامتثال.</span></p>
+    {% if consistency %}
+    <h3 class="mt">فحص التناسق على الإصدار {{ consistency.version }}</h3>
+    {% if consistency.findings %}{% for f in consistency.findings %}
+    <div class="finding-card v-{{ 'mismatch' if f.severity == 'high' else 'unverifiable' }}"><div class="gap-head"><strong>{{ {'duration': 'تعارض المدة', 'city': 'مدينة منسوخة', 'placeholder': 'بقايا قالب'}[f.kind] }}</strong></div>
+      <p>{{ f.text }}</p>{% if f.where %}<p class="muted">{{ f.where }}</p>{% endif %}</div>
+    {% endfor %}{% else %}<p class="muted">مفيش تعارض في المدد ولا مدن غريبة ولا بقايا قوالب.</p>{% endif %}
+    {% endif %}
 
-  <section aria-labelledby="gaps-h">
-    <h2 id="gaps-h">مقترحات الثغرات</h2>
+    {% if review_findings %}
+    <h3 class="mt">أحكام المراجعة</h3>
+    {% for f in review_findings %}
+    <div class="finding-card v-{{ f.result }}">
+      <div class="gap-head"><strong>{{ f.criterion_id }}</strong><span class="chip">{{ verdict_ar.get(f.result, f.result) }}</span></div>
+      <p>{{ f.message }}</p>
+      {% if lessons.get(f.criterion_id) and lessons[f.criterion_id].tenders > 1 %}<p class="hint">اتكررت في {{ lessons[f.criterion_id].tenders }} منافسات قبل كده.</p>{% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+    <h3 id="gaps-h" class="mt">الثغرات</h3>
     {% if gaps %}
-    <ul>
+    <ul class="gap-list">
       {% for g in gaps %}
-      <li>{{ g.summary }} — {{ g.state }}</li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>لا مقترحات بعد.</p>
-    {% endif %}
-  </section>
-
-  <section aria-labelledby="decisions-h">
-    <h2 id="decisions-h">سجل القرارات</h2>
-    {% if decisions %}
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">النوع</th>
-          <th scope="col">القرار</th>
-          <th scope="col">بواسطة</th>
-          <th scope="col">الدور</th>
-          <th scope="col">الوقت</th>
-          <th scope="col">التحفظات</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for d in decisions %}
-        <tr>
-          <td>{{ d.subject_type }}</td>
-          <td>{{ decision_labels.get(d.decision, d.decision) }}</td>
-          <td>{{ d.actor_name }}</td>
-          <td>{{ d.acting_role }}</td>
-          <td>{{ d.decided_at }}</td>
-          <td>{{ d.reservations or "—" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p>لا قرارات بعد.</p>
-    {% endif %} {% if changes %}
-    <h3>سجل التغييرات</h3>
-    <ul>
-      {% for c in changes %}
       <li>
-        {{ c.field }}: «{{ c.old or "—" }}» ← «{{ c.new or "—" }}» ({{ c.source
-        }}، {{ c.at }})
+        <div class="gap-head"><strong>{{ g.criterion_id }}</strong><span class="chip {% if g.state == 'task_created' %}state-approved{% elif g.state == 'rejected' %}state-rejected{% else %}state-proposed{% endif %}">{{ gap_state_ar.get(g.state, g.state) }}</span></div>
+        <p>{{ g.summary }}</p>
+        {% if g.state == 'pending' %}
+        <form class="inline-form" method="post" action="{{ url_for('approval.gap_finding', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <div class="field"><label for="gap-finding-{{ g.finding_key[:12] }}">قرار الحكم</label>
+            <select id="gap-finding-{{ g.finding_key[:12] }}" name="decision"><option value="approved">اعتماد الحكم</option><option value="approved_with_reservation">اعتماد مع تحفظ</option><option value="rejected">رفض</option></select></div>
+          <div class="field"><label for="gap-res-{{ g.finding_key[:12] }}">التحفظات</label><input id="gap-res-{{ g.finding_key[:12] }}" type="text" name="reservations" /></div>
+          <button type="submit">سجّل قرار الحكم</button>
+        </form>
+        {% elif g.state == 'finding_approved' %}
+        <form method="post" action="{{ url_for('approval.gap_task', tender_id=tender.tender_id, report_id=g.report_id, finding_key=g.finding_key) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="decision" value="approved" />
+          <button type="submit" class="secondary">حوّلها لمهمة</button>
+        </form>
+        {% elif g.task_id %}<span class="next-step">المهمة: <span class="ltr">{{ g.task_id }}</span></span>{% endif %}
       </li>
       {% endfor %}
     </ul>
+    {% else %}<p class="muted">لسه مفيش ثغرات. بتظهر هنا بعد مراجعة JoUReady، وكل ثغرة بتستنى اعتمادك قبل ما تبقى مهمة.</p>{% endif %}
+  </section>
+
+  <section class="panel" id="outcome" aria-labelledby="outcome-h">
+    <div class="panel-head"><h2 id="outcome-h">نتيجة الترسية</h2><span class="muted">علشان المنصة تتعلم من كل عطاء</span></div>
+    {% if outcome %}<p>{{ outcome_labels[outcome.result] }}{% if outcome.winner %} · الفائز: {{ outcome.winner }}{% endif %}{% if outcome.our_rank %} · ترتيبنا: {{ outcome.our_rank }}{% endif %}</p>{% if outcome.lesson %}<p class="evidence">{{ outcome.lesson }}</p>{% endif %}{% endif %}
+    {% if current_user.kind == 'proposal_manager' %}
+    <form method="post" action="{{ url_for('knowledge.record_outcome', tender_id=tender.tender_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field-row">
+        <div class="field"><label for="o-res">النتيجة</label><select id="o-res" name="result">{% for k, v in outcome_labels.items() %}<option value="{{ k }}" {% if outcome and outcome.result == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="o-win">الفائز (لو معروف)</label><input id="o-win" name="winner" maxlength="200" value="{{ outcome.winner if outcome and outcome.winner else '' }}" /></div>
+        <div class="field"><label for="o-rank">ترتيبنا</label><input id="o-rank" name="our_rank" inputmode="numeric" maxlength="3" value="{{ outcome.our_rank if outcome and outcome.our_rank else '' }}" /></div>
+      </div>
+      <div class="field"><label for="o-lesson">اتعلمنا إيه؟</label><textarea id="o-lesson" name="lesson" rows="2" maxlength="2000">{{ outcome.lesson if outcome and outcome.lesson else '' }}</textarea></div>
+      <button type="submit" class="secondary">سجّل النتيجة</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="panel" id="log" aria-labelledby="decisions-h">
+    <div class="panel-head"><h2 id="decisions-h">سجل القرارات</h2><span class="muted">كل قرار بشري باسم صاحبه ووقته</span></div>
+    {% if decisions %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">النوع</th><th scope="col">القرار</th><th scope="col">بواسطة</th><th scope="col">الدور</th><th scope="col">الوقت</th><th scope="col">التحفظات</th></tr></thead>
+      <tbody>{% for d in decisions %}<tr><td>{{ d.subject_type }}</td><td>{{ decision_labels.get(d.decision, d.decision) }}</td><td>{{ d.actor_name }}</td><td>{{ d.acting_role }}</td><td class="ltr">{{ d.decided_at }}</td><td>{{ d.reservations or "—" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">لسه مفيش قرارات. كل قبول أو اعتماد بيتسجل هنا باسم صاحبه ووقته.</p>{% endif %}
+    {% if changes %}
+    <h3>سجل التغييرات</h3>
+    <ul>{% for c in changes %}<li>{{ c.field }}: «{{ c.old or "—" }}» ← «{{ c.new or "—" }}» ({{ c.source }}، {{ c.at }})</li>{% endfor %}</ul>
     {% endif %}
   </section>
 </article>

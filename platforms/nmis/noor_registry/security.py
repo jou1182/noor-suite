@@ -16,6 +16,7 @@ from flask import (
     Flask,
     abort,
     current_app,
+    flash,
     g,
     redirect,
     request,
@@ -189,8 +190,8 @@ def init_security(app: Flask, config) -> None:
         SESSION_COOKIE_NAME="noor_flash",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
-        # The local demo runs on plain HTTP loopback; cookies remain host-only.
-        SESSION_COOKIE_SECURE=False,
+        # Plain HTTP on loopback; Secure once the owner opens the home on HTTPS.
+        SESSION_COOKIE_SECURE=sso.COOKIE_SECURE,
         SESSION_COOKIE_PATH="/",
     )
 
@@ -237,9 +238,12 @@ def init_security(app: Flask, config) -> None:
             abort(403)
         token = _submitted_token()
         expected = csrf_token()
-        if not token or not expected:
-            abort(400)
-        if not _safe_compare(token, expected):
+        if not token or not expected or not _safe_compare(token, expected):
+            if request.endpoint == "login_post":
+                # A stale login form (old tab, expired pre-login token) is
+                # harmless: send the person back to a fresh form instead of 400.
+                flash("صفحة الدخول دي كانت قديمة، فاتجددت. ادخل تاني.", "info")
+                return redirect(url_for("login"))
             abort(400)
         return None
 
@@ -263,12 +267,12 @@ def init_security(app: Flask, config) -> None:
     @app.after_request
     def security_headers(response):
         """Attach the hardening headers to every response."""
-        if request.host.lower() != 'noor.localhost:5310':
+        if request.host.lower() != sso.HOME_HOST:
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Referrer-Policy"] = REFERRER_POLICY
             response.headers["Cache-Control"] = "no-store"
             response.headers.pop('X-Frame-Options', None)
-            response.headers['Content-Security-Policy'] = "frame-ancestors http://noor.localhost:5310"
+            response.headers['Content-Security-Policy'] = "frame-ancestors " + sso.HOME_ORIGIN
             return response
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -276,17 +280,29 @@ def init_security(app: Flask, config) -> None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
+            "script-src 'self'; frame-src " + FRAME_SOURCES + "; "
             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         )
         raw = getattr(g, 'issue_sid', None)
         if raw:
-            response.set_cookie('noor_sid', raw, httponly=True, samesite='Strict', path='/')
+            response.set_cookie('noor_sid', raw, httponly=True, samesite='Strict', path='/',
+                                secure=sso.COOKIE_SECURE)
             response.delete_cookie('noor_pre', path='/')
         elif getattr(g, 'clear_sid', False):
             response.delete_cookie('noor_sid', path='/')
         elif getattr(g, 'pre_id', None) and not request.cookies.get('noor_pre'):
-            response.set_cookie('noor_pre', g.pre_id, httponly=True, samesite='Strict', path='/')
+            response.set_cookie('noor_pre', g.pre_id, httponly=True, samesite='Strict', path='/',
+                                secure=sso.COOKIE_SECURE)
         return response
+
+
+def _frame_sources() -> str:
+    """Only the registered platform origins may be framed by the home (002 R2, T035)."""
+    from .platforms_registry import BROWSER_ORIGINS
+    return " ".join(sorted(BROWSER_ORIGINS.values()))
+
+
+FRAME_SOURCES = _frame_sources()
 
 
 def login_required(view: Callable) -> Callable:

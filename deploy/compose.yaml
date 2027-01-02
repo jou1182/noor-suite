@@ -1,0 +1,21 @@
+# A new, separate project: it does not join, change or restart any other service.
+# network_mode: host + the app's own 127.0.0.1 bind = reachable only from the server itself
+# (open it from your PC through an SSH tunnel). Data, keys and passwords live in the volume.
+name: noor-suite
+services:
+  noor-home:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: noor-suite:local
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - noor-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  noor-data:

@@ -1,0 +1,10 @@
+{% macro icon(name) -%}
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+{%- if name == 'radar' -%}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/>
+{%- elif name == 'quick_analysis' -%}<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/>
+{%- elif name == 'nmis' or name == 'nmis_full' -%}<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>
+{%- elif name == 'atpas' -%}<path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-6h6v6"/>
+{%- elif name == 'jouready' -%}<path d="M9 12l2 2 4-4"/><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>
+{%- else -%}<path d="M5 12h14M12 5v14"/>{%- endif -%}
+</svg>
+{%- endmacro %}

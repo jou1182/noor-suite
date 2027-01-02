@@ -1,0 +1,50 @@
+# Noor suite: new separate project; joins, changes or restarts no other service.
+# network_mode host + app bind 127.0.0.1:5310 = reachable only from the server itself.
+# Hostinger's Docker manager does not build images, so the stock python image fetches the
+# pinned commit of jou1182/noor-suite (public) once into the volume, then runs as uid 10001.
+name: noor-suite
+services:
+  noor-home:
+    image: python:3.12-slim
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - noor-data:/data
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        export HOME=/tmp PIP_NO_CACHE_DIR=1
+        REF=430733592506f3ca85e71075b7ccf1791d2842e9
+        APP=/data/app/$$REF
+        mkdir -p /data/app
+        if [ ! -f $$APP/.ready ]; then
+          rm -rf $$APP.tmp && mkdir -p $$APP.tmp
+          python -c "import io,sys,tarfile,urllib.request; d=urllib.request.urlopen('https://codeload.github.com/jou1182/noor-suite/tar.gz/'+sys.argv[1],timeout=120).read(); tarfile.open(fileobj=io.BytesIO(d)).extractall(sys.argv[2], filter='data')" $$REF $$APP.tmp
+          rm -rf $$APP && mv $$APP.tmp/noor-suite-$$REF $$APP && rm -rf $$APP.tmp
+          pip install --disable-pip-version-check -q --root-user-action=ignore --target $$APP/site flask jsonschema python-docx pypdf==7.4.2 pypdfium2==5.16.1 pillow==13.0.0 cryptography==50.0.2 gunicorn==23.0.0
+          touch $$APP/.ready
+        fi
+        # Arabic OCR for scanned booklets: Tesseract unpacked into the data volume (the root fs stays
+        # read-only). Once per volume; if the mirror is unreachable the app runs on without OCR.
+        if [ ! -x /data/ocr/usr/bin/tesseract ]; then
+          ( set -e
+            mkdir -p /tmp/apt/lists/partial /tmp/apt/archives/partial /data/ocr.tmp  # scan:allow=path.posix_home
+            apt-get -qq -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o Dir::Cache::archives=/tmp/apt/archives -o Debug::NoLocking=1 -o APT::Sandbox::User=root update  # scan:allow=path.posix_home
+            apt-get -qq -y -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o Dir::Cache::archives=/tmp/apt/archives -o Debug::NoLocking=1 -o APT::Sandbox::User=root --download-only --no-install-recommends install tesseract-ocr tesseract-ocr-ara  # scan:allow=path.posix_home
+            for d in /tmp/apt/archives/*.deb; do dpkg -x "$$d" /data/ocr.tmp; done  # scan:allow=path.posix_home
+            mv /data/ocr.tmp /data/ocr ) || echo "noor: OCR engine not installed (app runs without OCR)"
+        fi
+        export PATH=/data/ocr/usr/bin:$$PATH LD_LIBRARY_PATH=/data/ocr/usr/lib/x86_64-linux-gnu:/data/ocr/usr/lib/x86_64-linux-gnu/blas:/data/ocr/usr/lib/x86_64-linux-gnu/lapack
+        for t in /data/ocr/usr/share/tesseract-ocr/*/tessdata; do export TESSDATA_PREFIX=$$t; done
+        chown -R 10001:10001 /data
+        export PYTHONPATH=$$APP/tests/support/no_network:$$APP/packages/noor_contracts:$$APP/platforms/nmis:$$APP/packages/noor_identity:$$APP/packages/noor_sso/python:$$APP/packages/noor_runtime:$$APP/site
+        export NOOR_PUBLIC_ORIGIN=https://noor.joutricks.cfd NOOR_NETGUARD=1 NOOR_ROOT=$$APP NOOR_DEPLOY_DATA=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
+        exec setpriv --reuid=10001 --regid=10001 --clear-groups sh $$APP/deploy/entrypoint.sh
+volumes:
+  noor-data:

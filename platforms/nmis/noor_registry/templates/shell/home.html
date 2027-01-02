@@ -1,23 +1,115 @@
-{% extends "shell/layout.html" %}
-{% block title %}البيت — {{ identity.system_name }}{% endblock %}
-{% block shell_content %}
-<section class="welcome-card">
-  <p class="eyebrow">البيت</p>
-  <h1>{{ identity.system_name }}</h1>
-  <p>مساحة واحدة للمنصات الخمس. حالة كل منصة ونضجها ظاهران قبل فتحها.</p>
-  <div class="home-links" aria-label="روابط NMIS الحالية">
-    <a href="{{ url_for('tenders.list_tenders') }}">المنافسات</a>
-    <a href="{{ url_for('imports.import_form') }}">استيراد</a>
-    <a href="{{ url_for('manual.manual_form') }}">إدخال يدوي</a>
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}الرئيسية — {{ identity.system_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h1>من رصد المنافسة لعرض فني جاهز للتقديم</h1>
+    <p>خمس مراحل في منصة واحدة: الرادار يرصد، والتحليل يقرأ الكراسة، والسجل يوزّع المهام، وATPAS يبني العرض، وJoUReady يراجعه قبل التقديم.</p>
+  </div>
+  <div class="hero-actions">
+    <a class="btn" href="{{ url_for('radar.radar_list') }}">افتح الرادار</a>
+    <a class="btn secondary" href="{{ url_for('tenders.list_tenders') }}">المنافسات</a>
+    <a class="btn secondary" href="{{ url_for('imports.import_form') }}">استيراد</a>
+    <a class="btn secondary" href="{{ url_for('manual.manual_form') }}">إدخال يدوي</a>
   </div>
 </section>
-<section class="disclosure" aria-labelledby="disclosure-title">
-  <h2 id="disclosure-title">مستوى النضج والإفصاح</h2>
-  <ul>
-    {% for item in platforms %}
-    <li><strong>{{ item.name.text_ar }}</strong> · {{ item.status.maturity }} · {{ item.state_label.text_ar }} · وضع المزود: {{ item.provider_label.text_ar }} · {{ disclosures.fr010_label }}: {{ item.fr010_text }}{% if item.status.demo_gate != 'passed' %} — لم تُستلم لقطة هذه المنصة بعد؛ لا تُعرض عاملة ({{ disclosures.not_cleared }}){% endif %}</li>
+
+<section class="panel" aria-labelledby="pipeline-h">
+  <div class="panel-head">
+    <h2 id="pipeline-h">مسار العطاء</h2>
+    <p>اضغط على أي مرحلة تفتحها</p>
+  </div>
+  <ol class="rail">
+    {% for item in platforms %}{% set stage = stages[loop.index0] %}
+    <li>
+      <a class="platform-button" href="{{ url_for('shell.platform', platform_id=item.id) }}">
+        <span class="node">{{ icon(stage.id) }}</span>
+        <span class="stage-name">{{ stage.name }}</span>
+        <span class="stage-product">{{ stage.product }}</span>
+        <span class="stage-count">{{ counts[stage.id] if counts[stage.id] is not none else '—' }}</span>
+        <span class="stage-count-label">{{ count_label[stage.id] }}</span>
+        <span class="visually-hidden">الواجهة المستقلة:</span>
+        <span class="state platform-state badge-{{ item.state_label.shape }} token-{{ item.state_label.color_token }}" aria-label="الواجهة المستقلة: {{ item.state_label.aria_label_ar }}">{{ item.state_label.text_ar }}</span>
+      </a>
+    </li>
     {% endfor %}
-    {% for disclosure in disclosures.home_items %}<li>{{ disclosure }}</li>{% endfor %}
-  </ul>
+    <li class="future" aria-label="{{ future.name }}: {{ future.does }}">
+      <span class="node">{{ icon('future') }}</span>
+      <span class="stage-name">{{ future.name }}</span>
+      <span class="stage-product">{{ future.product }}</span>
+      <span class="stage-count-label">{{ future.does }}</span>
+    </li>
+  </ol>
+
+  <div class="attention" aria-label="محتاج انتباهك">
+    <a href="{{ url_for('tenders.list_tenders') }}"><strong>{{ counts.nmis }}</strong><span>منافسة في السجل</span></a>
+    <a href="{{ url_for('tenders.list_tenders') }}"><strong>{{ counts.gaps_open }}</strong><span>ثغرة مستنية قرار</span></a>
+    <a href="{{ url_for('tenders.list_tenders') }}"><strong>{{ counts.tasks_open }}</strong><span>مهمة مفتوحة للفريق</span></a>
+  </div>
+</section>
+
+{% if my_tasks %}
+<section class="panel" aria-labelledby="mine-h">
+  <div class="panel-head"><h2 id="mine-h">مهامي</h2><span class="muted">المفتوح عليك في كل المنافسات، الأقرب موعدًا الأول</span></div>
+  <ul class="plain-list">{% for t in my_tasks %}
+    <li><a href="{{ url_for('tenders.tender_page', tender_id=t.tender_id) }}#tasks-h">{{ t.title }}</a>
+      <span class="muted">{{ t.tender_title }}</span>
+      {% if t.due_at %}<span class="chip{% if t.due_at < now %} chip-deadline{% endif %}">{{ "متأخرة" if t.due_at < now else t.due_at[:10] }}</span>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if upcoming %}
+<section class="panel" aria-labelledby="soon-h">
+  <div class="panel-head"><h2 id="soon-h">مواعيد الأسبوعين الجايين</h2><span class="muted">الإغلاق وآخر موعد للاستفسارات، ومستندات الشركة اللي بتنتهي خلال شهر</span></div>
+  <ul class="plain-list">{% for u in upcoming %}
+    <li><span class="chip{% if u.days <= 3 %} chip-deadline{% endif %}">{% if u.days == 0 %}النهارده{% elif u.days == 1 %}بكرة{% else %}بعد {{ u.days }} يوم{% endif %}</span>
+      <strong>{{ u.what }}</strong>
+      {% if u.tender_id %}<a href="{{ url_for('tenders.tender_page', tender_id=u.tender_id) }}">{{ u.title }}</a>{% else %}<a href="{{ url_for('knowledge.library') }}#evidence">{{ u.title }}</a>{% endif %}
+      <span class="muted ltr">{{ u.date }}</span></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="recent-h">
+  <div class="panel-head">
+    <h2 id="recent-h">آخر المنافسات</h2>
+    <a href="{{ url_for('tenders.list_tenders') }}">كل المنافسات</a>
+  </div>
+  {% if tenders %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">المنافسة</th><th scope="col">الجهة</th><th scope="col">الإغلاق</th><th scope="col">المسار</th></tr></thead>
+    <tbody>
+      {% for t in tenders %}
+      <tr>
+        <td><a href="{{ url_for('tenders.tender_page', tender_id=t.row.tender_id) }}">{{ t.row.title }}</a><span class="next-step ltr">{{ t.row.tender_id }}</span></td>
+        <td>{{ t.row.issuing_entity }}</td>
+        <td>{% if t.deadline %}<span class="chip chip-deadline{% if t.deadline.late %} late{% endif %}">{{ t.deadline.text }}</span>{% else %}—{% endif %}</td>
+        <td>
+          <span class="progress" aria-label="{{ t.summary }}">{% for stage in stages %}<i class="{{ t.progress.states[stage.id] }}" title="{{ stage.name }}"></i>{% endfor %}</span>
+          <span class="next-step">{{ t.summary }}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>لسه مفيش منافسات في السجل. ابدأ من الرادار وابعت منافسة للسجل، أو أدخلها يدويًا.</p>
+    <a class="btn" href="{{ url_for('radar.radar_list') }}">افتح الرادار</a>
+  </div>
+  {% endif %}
+
+  <details class="limits">
+    <summary>حدود النسخة الحالية</summary>
+    <ul>
+      <li>كل مرحلة شغالة هنا بمحركها جوه النور. الواجهات المستقلة للمنصات لسه ما اتستلمتش: {{ disclosures.not_cleared }}، و{{ disclosures.fr010_label }}: {{ disclosures.fr010_unmeasured }}. لم تُستلم لقطة هذه المنصة بعد؛ لا تُعرض عاملة.
+        <ul>{% for item in platforms %}<li>{{ stages[loop.index0].product }}: {{ disclosures.fr010_label }} — {{ disclosures.fr010_unmeasured }}</li>{% endfor %}</ul></li>
+      {% for disclosure in disclosures.home_items %}<li>{{ disclosure }}</li>{% endfor %}
+    </ul>
+  </details>
 </section>
 {% endblock %}

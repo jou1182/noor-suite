@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}مؤشرات الفوز والخسارة — {{ identity.system_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>مؤشرات الفوز والخسارة</h1>
+    <p>الصورة عبر كل المنافسات اللي على المنصة، من النتائج والدرجات اللي الفريق سجّلها بس.</p>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="kpi-h">
+  <h2 id="kpi-h" class="visually-hidden">الأرقام الأساسية</h2>
+  <div class="attention">
+    <span><strong>{{ p.tenders }}</strong><span>منافسة في السجل</span></span>
+    <span><strong>{{ p.decided }}</strong><span>منافسة اتعرفت نتيجتها</span></span>
+    <span><strong>{{ p.rate if p.rate is not none else "—" }}{% if p.rate is not none %}%{% endif %}</strong><span>نسبة الفوز ({{ p.won }} من {{ p.decided }})</span></span>
+    <span><strong>{{ p.avg_rank if p.avg_rank is not none else "—" }}</strong><span>متوسط ترتيبنا</span></span>
+  </div>
+  {% if not p.decided %}<p class="muted">لسه مفيش نتيجة ترسية متسجلة. سجّل النتيجة من صفحة المنافسة بعد الترسية، والأرقام هنا بتتملي لوحدها.</p>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="weak-h">
+  <div class="panel-head"><h2 id="weak-h">فين بنخسر درجات</h2><span class="muted">أقل متوسط درجة سجّلها المراجعين على المعايير عبر المنافسات</span></div>
+  {% if p.weakest %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">المعيار</th><th scope="col">متوسط درجتنا</th><th scope="col">اتقيّم كام مرة</th></tr></thead>
+    <tbody>{% for w in p.weakest %}<tr><td>{{ w.name }}</td><td>{% if w.avg < 60 %}<strong>{{ w.avg }}</strong>{% else %}{{ w.avg }}{% endif %} من 100</td><td>{{ w.times }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="hint">المعيار اللي متوسطه تحت 60 يستاهل قالب ثابت أقوى في مكتبة ATPAS.</p>
+  {% else %}<p class="muted">لسه مفيش درجات متسجلة على معايير. بتتسجل من مصفوفة التقييم في صفحة المنافسة.</p>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="gaps-h">
+  <div class="panel-head"><h2 id="gaps-h">أكتر ثغرات بتتكرر في عروضنا</h2><span class="muted">من آخر مراجعة JoUReady لكل منافسة</span></div>
+  {% if p.review_gaps %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">الفحص</th><th scope="col">في كام منافسة</th><th scope="col">عدد الثغرات</th></tr></thead>
+    <tbody>{% for g in p.review_gaps %}<tr><td>{{ g.label }} <span class="muted ltr">{{ g.check }}</span></td><td>{{ g.tenders }}</td><td>{{ g.gaps }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="hint">الثغرة اللي بتتكرر في أكتر من منافسة مكان إصلاحها في قوالب مكتبة ATPAS أو قائمة مراجعة الفريق، مش منافسة منافسة.</p>
+  {% else %}<p class="muted">لسه مفيش مراجعات فيها ثغرات. بتظهر بعد أول مراجعة JoUReady على عرض.</p>{% endif %}
+</section>
+
+<div class="grid-2">
+<section class="panel" aria-labelledby="type-h">
+  <h2 id="type-h">حسب نوع المشروع</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">النوع</th><th scope="col">منافسات</th><th scope="col">فزنا</th><th scope="col">النسبة</th></tr></thead>
+    <tbody>{% for t, r in p.by_type.items() %}<tr><td>{{ "نوع المشروع مش متحدد" if t == "—" else type_labels.get(t, t) }}</td><td>{{ r.tenders }}</td><td>{{ r.won }} من {{ r.decided }}</td><td>{{ r.rate ~ "%" if r.rate is not none else "—" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="panel" aria-labelledby="rival-h">
+  <h2 id="rival-h">مين بيكسب لما بنخسر</h2>
+  {% if p.rivals %}<ul class="plain-list">{% for name, n in p.rivals %}<li><strong>{{ name }}</strong><span class="muted">{{ n }} مرة</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">لسه مفيش اسم فائز متسجل في منافسة خسرناها.</p>{% endif %}
+</section>
+</div>
+
+<section class="panel" aria-labelledby="les-h">
+  <h2 id="les-h">آخر الدروس المستفادة</h2>
+  {% if p.lessons %}<ul class="plain-list">{% for l in p.lessons %}<li><a href="{{ url_for('tenders.tender_page', tender_id=l.tender_id) }}" class="ltr">{{ l.tender_id }}</a><span class="chip{% if l.result == 'won' %} state-approved{% endif %}">{{ {"won": "فزنا", "lost": "خسرنا", "withdrawn": "انسحبنا", "cancelled": "اتلغت"}[l.result] }}</span>{{ l.lesson }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">الدروس بتتسجل مع نتيجة الترسية.</p>{% endif %}
+</section>
+{% endblock %}
